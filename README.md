@@ -1,6 +1,6 @@
 # BeatVernier
 
-**한국어** · [English](README.en.md) · **1.0** · [이용 및 재배포 조건](#라이선스)
+**한국어** · [English](README.en.md) · **1.1** · [이용 및 재배포 조건](#라이선스)
 
 베이스를 치면 각 음이 박보다 얼마나 빠랐는지, 늦었는지 바로 보여 주는 연습 도구입니다. Windows와 macOS 독립 앱과 DAW용 VST3 플러그인이 있고, Linux에서도 쓸 수 있습니다.
 
@@ -10,21 +10,21 @@
 
 - 가운데 선이 정확한 박입니다. 왼쪽은 빠르게, 오른쪽은 늦게 친 음입니다.
 - **+4.0 MS**는 박보다 0.004초 늦었다는 뜻입니다. 초록 띠는 기본 **±15 ms(보통)**이며, **설정 → 화면·도구**에서 **입문 ±20 / 보통 ±15 / 정밀 ±10 ms**로 바꿀 수 있습니다.
-- **평균 위치**는 전체적으로 빠른지 늦은지, **흔들림**은 음마다 얼마나 들쭉날쭉한지 나타냅니다. 평균이 0에 가까워도 흔들림이 크면 박이 고르지 않은 것입니다. 쉰 자리는 채점하지 않습니다.
+- **평균 위치**는 전체적으로 빠른지 늦은지, **흔들림**은 음마다 얼마나 들쭉날쭉한지 나타냅니다. 평균이 0에 가까워도 흔들림이 크면 박이 고르지 않은 것입니다. 자유 연습에서는 쉰 자리를 채점하지 않습니다.
 
 ## 설치
 
-**1.0** 실행 파일은 [GitHub Releases](https://github.com/beomsangkim/BeatVernier/releases)에서 받을 수 있습니다. GitHub의 **Code → Download ZIP**은 [소스 코드](docs/build.md)입니다.
+배포된 실행 파일은 [GitHub Releases](https://github.com/DeanBSKim/BeatVernier/releases)에서 받을 수 있습니다. 패턴 연습은 **1.1 이상**에서 지원합니다. GitHub의 **Code → Download ZIP**은 [소스 코드](docs/build.md)입니다.
 
 | 환경 | 방법 |
 |---|---|
 | Windows 10·11 x64 | DAW를 닫고 `BeatVernier-Setup.exe`를 실행하세요. 독립 앱과 VST3가 기본 선택됩니다. 바탕화면 아이콘이 필요 없으면 **바탕화면에 아이콘 만들기**를 해제하세요. **English**를 누르면 선택을 유지한 채 영어로 전환합니다. 설치 후 시작 메뉴에서 BeatVernier를 여세요. |
 | macOS 12 이상 (Intel · Apple Silicon) | `BeatVernier.dmg`를 엽니다. `BeatVernier.app`은 Applications로, `BeatVernier.vst3`는 Finder에서 ⇧⌘G로 연 `~/Library/Audio/Plug-Ins/VST3` 폴더로 복사하세요. 폴더가 없으면 직접 만드세요. [한영 설치 안내](macos/Install.txt) · [macOS 독립 앱](macos/README-KO.md) |
-| Linux x86-64 | Releases의 Linux 압축 파일을 받거나 [독립 앱, CLAP, VST3를 빌드](docs/build.md)하세요. 독립 앱의 박자는 화면으로만 표시됩니다. |
+| Linux x86-64 | Releases의 Linux 압축 파일을 받거나 [독립 앱, CLAP, VST3를 빌드](docs/build.md)하세요. 독립 앱의 기본 박자는 화면으로 표시하며 패턴 가이드음은 들을 수 있습니다. |
 
 포터블 Windows 패키지를 받았다면 압축을 모두 풀고 `BeatVernier.exe`를 실행하세요.
 
-Windows 코드 서명과 Apple 공증을 받기 전이므로 운영체제가 실행을 제한할 수 있습니다. 여러 오디오 인터페이스와 DAW, 실제 Mac에서 확인이 남아 있습니다. 문제가 생기면 [알려 주세요](https://github.com/beomsangkim/BeatVernier/issues/new).
+Windows 코드 서명과 Apple 공증을 받기 전이므로 운영체제가 실행을 제한할 수 있습니다. 여러 오디오 인터페이스와 DAW, 실제 Mac에서 확인이 남아 있습니다. 문제가 생기면 [알려 주세요](https://github.com/DeanBSKim/BeatVernier/issues/new).
 
 ## 처음 연습하기
 
@@ -44,6 +44,20 @@ Windows 독립 앱 기준입니다. 악기가 없다면 **옵션 → 예시 보�
 ASIO, 버퍼, 지연 설정은 [Windows 소리 설정](windows/START-HERE-KO.txt)에 있습니다.
 
 </details>
+
+## 1.1에서 2박 3연음 연습하기
+
+**두 박 동안 세 번** 고르게 치는 연습입니다. 4/4 한 마디에 여섯 번 칩니다. 한 박마다 세 번 치는 **1/8T**와 길이가 다릅니다.
+
+![두 박을 세 칸으로 나눈 연주 패턴 편집 화면](docs/pattern-ko.png)
+
+1. 연습을 멈추고 하단 **박자** 오른쪽의 초록색 **+**를 누릅니다.
+2. **2박 3연음 → 미리듣기**로 기준 박과 연주할 위치를 한 번 들어 보세요.
+3. **가이드**를 켜고 **적용 → 시작**을 누릅니다. 상단 숫자는 기준 박, 그 아래 작은 칸은 연주할 위치입니다. 익숙해지면 가이드만 끄고 같은 리듬을 쳐 보세요.
+
+**직접 만들기**도 가능합니다. 1~4박을 1~32칸으로 나누고 쉬고 싶은 칸을 누르세요. 예를 들어 **3 + 3 + 2**는 4박을 8칸으로 나누고 1·4·7번째 칸만 칩니다. **저장**은 선택한 슬롯(1~4)을 덮어씁니다. 다음에 **불러오기 → 적용**을 누르면 현재 템포로 연습할 수 있습니다.
+
+패턴 연습에서는 놓친 음과 더 친 음을 따로 셉니다. 두 수치는 평균 위치와 흔들림에 포함되지 않습니다. **+ → 자유 연습**으로 돌아가면 기존처럼 친 음의 타이밍만 봅니다.
 
 ## 다음에 해 볼 연습
 
@@ -65,7 +79,7 @@ Windows x64와 macOS에서 **VST3 오디오 이펙트**를 지원하는 DAW에�
 2. 베이스 트랙에 이펙트로 **BeatVernier**를 넣고 입력 모니터링을 켭니다. DAW에 따라 녹음 대기도 켜야 합니다. 연습하는 동안 플러그인 창은 열어 두세요.
 3. 곡에 맞출 때는 **DAW** 모드에서 프로젝트를 재생합니다. 메트로놈만 쓸 때는 **+ 클릭 켜기**를 누릅니다.
 
-**녹음하거나 실시간으로 렌더하기 전에는 플러그인의 클릭을 끄세요.** 결과물에 클릭이 섞일 수 있습니다.
+**녹음하거나 실시간으로 렌더하기 전에는 플러그인의 클릭과 가이드를 모두 끄세요.** 두 소리 모두 결과물에 섞일 수 있습니다.
 
 <details>
 <summary>플러그인이 안 보이거나 클릭이 안 들릴 때, BeatVernier Click을 쓰던 프로젝트</summary>
@@ -88,14 +102,14 @@ CSV가 여러 개 모이면 [trends.html](tools/trends.html)을 컴퓨터에 내
 
 ## 더 보기
 
-[자세한 사용법](docs/guide.md) · [연주 피드백 양식](docs/feedback.md) · [개발 배경](docs/background.md) · [검증 결과](docs/validation.md) · [문제 신고](https://github.com/beomsangkim/BeatVernier/issues/new)
+[자세한 사용법](docs/guide.md) · [연주 피드백 양식](docs/feedback.md) · [개발 배경](docs/background.md) · [검증 결과](docs/validation.md) · [문제 신고](https://github.com/DeanBSKim/BeatVernier/issues/new)
 
 <details>
 <summary>구현과 출처</summary>
 
 녹음 파형을 매번 확대하지 않고도 방금 친 음의 위치를 확인하려고 만들었습니다.
 
-C++20으로 만든 [분석 코어](Timing.h)가 음의 시작점을 찾아 기준 박과 비교합니다. Windows 독립 앱은 약 340 KiB, VST3는 약 292 KiB입니다. 플러그인이 호스트에 보고하는 추가 지연은 0샘플이며, 장치와 드라이버의 지연은 남습니다. 빌드에 쓰는 외부 코드는 [의존성 목록](cmake/Dependencies.cmake)에 있습니다.
+C++20으로 만든 [분석 코어](Timing.h)가 음의 시작점을 찾아 기준 박과 비교합니다. Windows 독립 앱은 약 380 KiB, VST3는 약 323 KiB입니다. 플러그인이 호스트에 보고하는 추가 지연은 0샘플이며, 장치와 드라이버의 지연은 남습니다. 빌드에 쓰는 외부 코드는 [의존성 목록](cmake/Dependencies.cmake)에 있습니다.
 
 실연주 검증에 사용한 [IDMT-SMT-Bass-Single-Track](https://doi.org/10.5281/zenodo.7544099)(Jakob Abeßer, Fraunhofer IDMT)과 [Guitar-TECHS](https://zenodo.org/records/14963133)(Hegel Pedroza 외, ICASSP 2025, `CC BY 4.0`)를 공개해 주신 연구진께 감사드립니다. 원본 녹음과 주석은 배포하지 않습니다.
 
@@ -112,4 +126,4 @@ C++20으로 만든 [분석 코어](Timing.h)가 음의 시작점을 찾아 기�
 - 해당 변경분이 포함된 앱이나 수정본을 판매하거나 사용료를 받는 경우
 - 해당 코드나 플러그인을 상업용 소프트웨어, 기기 또는 온라인 서비스에 포함해 제공하는 경우
 
-이미 공개한 [BeatVernier 1.0](https://github.com/beomsangkim/BeatVernier/releases/tag/v1.0)과 그 버전에서 가져온 부분에는 [Apache 2.0](licenses/Apache-2.0.txt)이 계속 적용됩니다. [한글 글꼴](docs/Hangul-OFL.txt)과 외부 구성 요소는 각각의 라이선스를 따릅니다.
+이미 공개한 [BeatVernier 1.0](https://github.com/DeanBSKim/BeatVernier/releases/tag/v1.0)과 그 버전에서 가져온 부분에는 [Apache 2.0](licenses/Apache-2.0.txt)이 계속 적용됩니다. [한글 글꼴](docs/Hangul-OFL.txt)과 외부 구성 요소는 각각의 라이선스를 따릅니다.

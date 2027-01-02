@@ -1,6 +1,6 @@
 # BeatVernier
 
-[한국어](README.md) · **English** · **1.0** · [Use and redistribution](#license)
+[한국어](README.md) · **English** · **1.1** · [Use and redistribution](#license)
 
 BeatVernier is a practice tool for bass players. Play a note and it shows how early or late you were. There is a standalone app and a VST3 plug-in for Windows and macOS, plus Linux builds.
 
@@ -10,21 +10,21 @@ BeatVernier is a practice tool for bass players. Play a note and it shows how ea
 
 - The center line is the exact beat. Notes to the left were early (RUSH), notes to the right were late (DRAG).
 - **+4.0 MS** means 4 thousandths of a second late. The green band defaults to **±15 ms (Normal)** and can be switched between **Easy ±20 / Normal ±15 / Tight ±10 ms** in **SETUP → VIEW**.
-- **AVG POS** tells you whether you lean early or late overall. **STEADY** shows how much your notes scatter, so lower is better. An average near zero can still hide uneven timing. Rests are not scored.
+- **AVG POS** tells you whether you lean early or late overall. **STEADY** shows how much your notes scatter, so lower is better. An average near zero can still hide uneven timing. Free practice ignores rests.
 
 ## Install
 
-Download **1.0** from [GitHub Releases](https://github.com/beomsangkim/BeatVernier/releases). GitHub’s **Code → Download ZIP** contains [source code](docs/build.md).
+Download a published build from [GitHub Releases](https://github.com/DeanBSKim/BeatVernier/releases). Pattern practice requires **1.1 or later**. GitHub’s **Code → Download ZIP** contains [source code](docs/build.md).
 
 | System | How |
 |---|---|
 | Windows 10 or 11, x64 | Close your DAW, run `BeatVernier-Setup.exe` and select **English**. The standalone app and VST3 are checked by default. Clear **Create a desktop shortcut** if you don’t want an icon on your desktop. Launch BeatVernier from Start. |
 | macOS 12 or later (Intel · Apple Silicon) | Open `BeatVernier.dmg`. Drag `BeatVernier.app` to Applications. In Finder, press Shift-Command-G and copy `BeatVernier.vst3` to `~/Library/Audio/Plug-Ins/VST3` (create the folder if missing). [Installation guide](macos/Install.txt) |
-| Linux, x86-64 | Download the Linux archive from Releases or build the [standalone app, CLAP or VST3](docs/build.md). The standalone app shows the beat on screen only. |
+| Linux, x86-64 | Download the Linux archive from Releases or build the [standalone app, CLAP or VST3](docs/build.md). The standalone app has a visual beat and an audible pattern guide. |
 
 If you downloaded the portable Windows ZIP, extract all of it and run `BeatVernier.exe`.
 
-Windows code signing and Apple notarization are pending, so your OS may block the app. Testing across audio interfaces, DAWs and real Macs is still in progress. If something breaks, please [open an issue](https://github.com/beomsangkim/BeatVernier/issues/new).
+Windows code signing and Apple notarization are pending, so your OS may block the app. Testing across audio interfaces, DAWs and real Macs is still in progress. If something breaks, please [open an issue](https://github.com/DeanBSKim/BeatVernier/issues/new).
 
 ## Your first practice session
 
@@ -42,6 +42,20 @@ To practice eighth notes, press **GRID 1/4** so it reads **1/8**. Each press mov
 If your interface has Direct Monitor, turn it on and leave **MONITOR** off in the app. To hear your bass through the app instead, turn Direct Monitor off and pick your bass input under **MONITOR**. With both on, you may hear every note twice.
 
 </details>
+
+## Practice quarter-note triplets in 1.1
+
+Play **three evenly spaced notes over two beats**. That gives you six notes per bar in 4/4. The regular **1/8T** grid gives you three notes per beat.
+
+1. Stop practice and press the green **+** beside **GRID** at the bottom.
+2. Choose **2 BEATS / 3** and press **PREVIEW** to hear one cycle against the beat.
+3. Turn **GUIDE** on, press **APPLY**, then **START**. The numbers at the top show the beat. The small boxes below show where to play. Try switching the guide off once you know the rhythm.
+
+![A 3 + 3 + 2 pattern with steps 1, 4 and 7 enabled](docs/pattern-en.png)
+
+To make your own rhythm, divide 1–4 beats into 1–32 steps and click any step to make it a rest. For example, **3 + 3 + 2** uses steps 1, 4 and 7 of eight across four beats. **SAVE** overwrites the selected slot (1–4). **LOAD → APPLY** recalls it at your current tempo.
+
+**MISS** counts skipped notes. **EXTRA** counts notes played on rests or more than once in a step. Neither affects average timing or steadiness. Choose **+ → FREE** to return to timing-only practice.
 
 ## More exercises
 
@@ -63,7 +77,7 @@ The plug-in works in Windows x64 and macOS DAWs that load **VST3 audio effects**
 2. Add **BeatVernier** as an effect on your bass track and enable input monitoring. Some DAWs also need the track armed. Keep the plug-in window open while you practice.
 3. To play along with a song, choose **DAW** mode and start playback. To use only the metronome, press **+ CLICK**.
 
-**Turn off the plug-in's click before you record or render in real time.** It can end up in the result.
+**Turn off the plug-in’s click and guide before recording or rendering in real time.** Both can end up in the output.
 
 <details>
 <summary>Plug-in missing, no click, or an older project that uses BeatVernier Click</summary>
@@ -84,14 +98,14 @@ BeatVernier does not record your playing or upload your logs automatically.
 
 ## More
 
-These pages are in Korean: [detailed guide](docs/guide.md) · [design and benchmark notes](docs/background.md) · [test results](docs/validation.md) · [build commands](docs/build.md) · [report an issue](https://github.com/beomsangkim/BeatVernier/issues/new)
+These pages are in Korean: [detailed guide](docs/guide.md) · [design and benchmark notes](docs/background.md) · [test results](docs/validation.md) · [build commands](docs/build.md) · [report an issue](https://github.com/DeanBSKim/BeatVernier/issues/new)
 
 <details>
 <summary>Implementation and credits</summary>
 
 BeatVernier started as a way to check a note's timing without stopping to zoom in on a waveform.
 
-The [C++20 analysis engine](Timing.h) finds where each note starts and compares it with the timing grid. The Windows standalone app is about 340 KiB and each VST3 module is about 292 KiB. The plug-in reports zero added samples of latency to the host. Your interface and driver still add their own. External code used in the build is listed in [Dependencies.cmake](cmake/Dependencies.cmake).
+The [C++20 analysis engine](Timing.h) finds where each note starts and compares it with the timing grid. The Windows standalone app is about 380 KiB and each VST3 module is about 323 KiB. The plug-in reports zero added samples of latency to the host. Your interface and driver still add their own. External code used in the build is listed in [Dependencies.cmake](cmake/Dependencies.cmake).
 
 Thanks to Jakob Abeßer and Fraunhofer IDMT for publishing the [IDMT-SMT-Bass-Single-Track dataset](https://doi.org/10.5281/zenodo.7544099), and to Hegel Pedroza et al. for publishing [Guitar-TECHS](https://zenodo.org/records/14963133) (ICASSP 2025, `CC BY 4.0`), used to evaluate bass and electric guitar onset detection. The recordings and annotations are not redistributed.
 
@@ -108,4 +122,4 @@ Separate permission from the rights holders is required to:
 - Sell or charge for access to the covered software, including modified versions.
 - Include covered code or plug-ins in a commercial software product, device or online service offered to others.
 
-[BeatVernier 1.0](https://github.com/beomsangkim/BeatVernier/releases/tag/v1.0) and material carried over from that release remain available under [Apache 2.0](licenses/Apache-2.0.txt). The [Korean font](docs/Hangul-OFL.txt) and third-party components retain their own licenses.
+[BeatVernier 1.0](https://github.com/DeanBSKim/BeatVernier/releases/tag/v1.0) and material carried over from that release remain available under [Apache 2.0](licenses/Apache-2.0.txt). The [Korean font](docs/Hangul-OFL.txt) and third-party components retain their own licenses.
