@@ -82,11 +82,22 @@ struct TestView : bvui::PixelView {
     CHECK(patternNotice==Str::PickStep && patternOpen);
     lang=Lang::En;
     draw();
-    // Ensure EN PickStep text stays within [bankLoad.R+4, patternPanel.R-4] (404..604).
-    const std::string pickEn = tr(Lang::En, Str::PickStep);
-    CHECK(int(pickEn.size()) * 9 <= (patternPanel.R - 6) - (bankLoad.R + 6));
+    // Bottom bar siblings must not overlap and modal must follow instrument-first order.
+    CHECK(button.R < tempo.L && tempo.R < grid.L && grid.R < editPattern.L &&
+          editPattern.R < clickBox.L && clickBox.R < optionsBtn.L);
+    CHECK(phraseLength.B < cellBox(0,3).T && cellBox(0,3).B < phrases[0].T &&
+          phrases[0].B < bankSlot.T && bankSlot.B < applyPattern.T);
+    // Ensure EN PickStep text stays within [bankLoad.R+6, patternPanel.R-6].
+    CHECK(pixel::Canvas::measure(tr(Lang::En, Str::PickStep), 1) <= (patternPanel.R - 6) - (bankLoad.R + 6));
+    // Clicking the dimmed GRID 1/4 button while a custom pattern is active returns to 1/4 free play.
+    tap(patternClose);
+    settings.setGrid(1);
+    settings.pattern = {2, 3, 5, true};
+    tap(grid);
+    CHECK(!settings.pattern.slots && settings.division == 1);
+    tap(editPattern);
     tap(freePlay);
-    CHECK(!settings.pattern.slots && settings.division==1);
+    CHECK(!settings.pattern.slots && settings.division == 1);
     // MISS/EXTRA-only pattern session allows opening Report and exporting.
     totalCount=0;
     progress={0,2,0};

@@ -394,15 +394,25 @@ class PixelView : public Editor {
     drawStepper(tempo, buf, !host && !calibrating, quiet);
     if (bpmEntry>=0) c.fill(tempo.L+stepWidth,tempo.B-3,tempo.W()-2*stepWidth,2,Pocket);
 
-    // 3. Grid selector
+    // 3. Grid selector + dedicated Pattern Maker button
     std::snprintf(buf, sizeof buf, "%s %s", s(Str::GridPrefix), settings.gridName());
-    if (demo || calibrating) flatButton(grid,buf,Base,secEdge,calibrating ? Muted : secFg);
-    else {
-      const auto& p=settings.pattern;
-      if (p.slots) std::snprintf(buf,sizeof buf,"%d / %d%s",p.beats,p.slots,p.guide?" +G":"");
-      else if (Canvas::measure(buf,1)>71) std::snprintf(buf,sizeof buf,"%s",settings.gridName());
-      flatButton({grid.L,grid.T,editPattern.L-2,grid.B},buf,Base,secEdge,p.slots?Pocket:secFg);
-      flatButton(editPattern,"+",PocketBg,PocketLine,Pocket,2);
+    const bool hasPattern = settings.pattern.slots != 0 && !demo && !calibrating;
+    if (hasPattern) {
+      std::snprintf(buf, sizeof buf, "%s 1/4", s(Str::GridPrefix));
+      flatButton(grid, buf, Base, Line, Muted);
+    } else {
+      if (Canvas::measure(buf, 1) > grid.W() - 10)
+        std::snprintf(buf, sizeof buf, "%s", settings.gridName());
+      flatButton(grid, buf, Base, secEdge, calibrating ? Muted : secFg);
+    }
+    if (demo || calibrating) {
+      flatButton(editPattern, s(Str::PatternBtn), Base, Line, Muted);
+    } else if (settings.pattern.slots) {
+      const auto& p = settings.pattern;
+      std::snprintf(buf, sizeof buf, "%d / %d%s", p.beats, p.slots, p.guide ? " +G" : "");
+      flatButton(editPattern, buf, PocketBg, Pocket, Pocket);
+    } else {
+      flatButton(editPattern, s(Str::PatternBtn), Surface, PocketLine, Pocket);
     }
 
     // 4. Click level or offset shortcut
@@ -430,18 +440,17 @@ class PixelView : public Editor {
     if (!patternOpen) return;
     auto& c=canvas;
     c.dim(0,42,width,height-42,Void);
-    c.box(patternPanel.L,patternPanel.T,patternPanel.W(),patternPanel.H(),PocketLine,Base);
-    c.text(46,58,s(Str::PatternTitle),Pocket,1);
+    c.box(patternPanel.L,patternPanel.T,patternPanel.W(),patternPanel.H(),Border,Base);
+    c.fill(patternPanel.L+1,patternPanel.T+1,patternPanel.W()-2,26,Surface);
+    c.fill(patternPanel.L+1,patternPanel.T+27,patternPanel.W()-2,1,Line);
+    c.text(46,52,s(Str::PatternTitle),Bright,1);
     char buf[80];
     const int bpm=previewTempo();
     std::snprintf(buf,sizeof buf,"%d BPM",bpm);
-    c.right(539,64,buf,Muted,1);
-    flatButton(patternClose,s(Str::Close),Surface,Border,Text);
-    const char* names[]{s(Str::OneTriplet),s(Str::TwoTriplet),s(Str::FiveNotes),"3 + 3 + 2"};
-    for (int i=0;i<4;++i) {
-      const auto& p=presets[i];
-      pillOption(phrases[i],names[i],draft.beats==p.beats && draft.slots==p.slots && draft.mask==p.mask);
-    }
+    c.right(548,58,buf,Muted,1);
+    flatButton(patternClose,s(Str::Close),Base,Border,Text);
+
+    // Row 1: Builder controls (beats, steps, smart ALL, guide)
     std::snprintf(buf,sizeof buf,"%d %s",draft.beats,s(Str::Lengths));
     drawStepper(phraseLength,buf,true,false);
     std::snprintf(buf,sizeof buf,"%d %s",draft.slots,s(Str::Slices));
@@ -449,10 +458,14 @@ class PixelView : public Editor {
     pillOption(allNotes,s(Str::RestoreAll),draft.mask==bv::Pattern::all(draft.slots));
     std::snprintf(buf,sizeof buf,"%s %s",s(Str::GuideTone),s(draft.guide?Str::On:Str::Off));
     pillOption(guideBtn,buf,draft.guide);
-    c.text(46,154,s(Str::PatternTip),Muted,1);
-    std::snprintf(buf,sizeof buf,"%d / %d",std::popcount(draft.mask),draft.slots);
-    c.right(594,160,buf,Text,1);
-    for (int i=0;i<draft.beats;++i) c.fill(46+i*548/draft.beats,170,2,7,Rush);
+
+    // Row 2: Hero interactive step sequencer tray
+    c.box(46,114,548,76,Border,Void);
+    c.text(54,119,s(Str::PatternTip),Muted,1);
+    const int activeCount=std::popcount(draft.mask);
+    std::snprintf(buf,sizeof buf,"%d / %d",activeCount,draft.slots);
+    c.right(586,125,buf,activeCount>0 ? Pocket : Drag,1);
+    for (int i=0;i<draft.beats;++i) c.fill(54+i*532/draft.beats,135,2,6,Rush);
     for (int i=0;i<draft.slots;++i) {
       const auto r=cellBox(i,draft.slots);
       const bool on=draft.plays(i);
@@ -460,19 +473,49 @@ class PixelView : public Editor {
       c.box(r.L,r.T,r.W(),r.H(),
             now ? (on ? Bright : Drag) : (on ? PocketLine : Line),
             now ? (on ? PocketBg : Elevated) : (on ? PocketBg : Surface));
-      c.fill(r.MW()-(on?4:2),r.MH()-(on?4:1),on?8:4,on?8:2,
-             now ? (on ? Bright : Drag) : (on ? Pocket : Muted));
+      if (on || now)
+        c.fill(r.L+2,r.T+2,std::max(1,r.W()-4),3,now ? (on ? Bright : Drag) : Pocket);
+      if (draft.slots<=16) {
+        if (on) {
+          std::snprintf(buf,sizeof buf,"%d",i+1);
+          c.center(r.MW(),r.MH()+2,buf,Bright,1);
+        } else {
+          c.fill(r.MW()-3,r.MH()+1,6,2,now ? Drag : Muted);
+        }
+      } else {
+        c.fill(r.MW()-(on?3:2),r.MH()-(on?2:0),on?6:4,on?6:2,
+               now ? (on ? Bright : Drag) : (on ? Pocket : Muted));
+      }
     }
+
+    // Row 3a: Quiet examples shelf
+    c.text(46,205,s(Str::PatternExamples),Muted,1);
+    const char* names[]{s(Str::OneTriplet),s(Str::TwoTriplet),s(Str::FiveNotes),"3 + 3 + 2"};
+    for (int i=0;i<4;++i) {
+      const auto& p=presets[i];
+      const bool match=draft.beats==p.beats && draft.slots==p.slots && draft.mask==p.mask;
+      flatButton(phrases[i],names[i],match ? PocketBg : Base,match ? PocketLine : Line,
+                 match ? Pocket : Muted,1);
+    }
+
+    // Row 3b: Saved local slots
     std::snprintf(buf,sizeof buf,"%s %d",s(Str::StepSlot),bank);
-    drawStepper(bankSlot,buf,true,false);
-    pillOption(bankSave,s(Str::SaveSlot),false,draft.valid());
-    pillOption(bankLoad,s(Str::LoadSlot),false);
+    drawStepper(bankSlot,buf,true,true);
+    flatButton(bankSave,s(Str::SaveSlot),Base,draft.valid() ? Border : Line,
+               draft.valid() ? Text : Border,1);
+    flatButton(bankLoad,s(Str::LoadSlot),Base,Border,Text,1);
     if (patternNotice!=Str::Count)
-      c.center(500,236,s(patternNotice),patternNotice==Str::LoadedSlot || patternNotice==Str::SavedSlot ? Pocket : Drag,1);
+      c.center(493,243,s(patternNotice),
+               patternNotice==Str::LoadedSlot || patternNotice==Str::SavedSlot ? Pocket : Drag,1);
+
+    // Row 4: Action footer
     pillOption(audition,s(previewing ? Str::Stop : running ? Str::StopPreview : Str::Audition),previewing,
                previewing || (!running && draft.valid()),Rush);
-    pillOption(freePlay,s(Str::FreeGrid),false,!previewing);
-    flatButton(applyPattern,s(Str::ApplyPattern),draft.valid()&&!previewing?Pocket:Muted,Line,Void);
+    const bool hasCustom=settings.pattern.slots!=0;
+    flatButton(freePlay,s(Str::FreeGrid),Base,!previewing && hasCustom ? Border : Line,
+               previewing ? Border : hasCustom ? Text : Muted,1);
+    flatButton(applyPattern,s(Str::ApplyPattern),draft.valid()&&!previewing?Pocket:Muted,
+               draft.valid()&&!previewing?Pocket:Line,Void,1);
   }
 
   void drawPopover() {

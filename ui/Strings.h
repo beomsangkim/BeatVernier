@@ -189,6 +189,8 @@ enum class Str : std::uint8_t {
   MissNote,
   ExtraNote,
   FiveNotes,
+  PatternBtn,
+  PatternExamples,
   Count
 };
 
@@ -342,11 +344,11 @@ inline constexpr const char* kEn[static_cast<std::size_t>(Str::Count)] = {
   "EASY ±20",
   "NORMAL ±15",
   "TIGHT ±10",
-  "PLAY PATTERN",
+  "PATTERN MAKER",
   "BEATS",
   "STEPS",
   "SELECT THE STEPS TO PLAY",
-  "PREVIEW",
+  "▶ PREVIEW",
   "GUIDE",
   "APPLY",
   "FREE",
@@ -365,6 +367,8 @@ inline constexpr const char* kEn[static_cast<std::size_t>(Str::Count)] = {
   "MISS",
   "EXTRA",
   "1 BEAT / 5",
+  "PATTERN",
+  "EX",
 };
 
 inline constexpr const char* kKo[static_cast<std::size_t>(Str::Count)] = {
@@ -517,11 +521,11 @@ inline constexpr const char* kKo[static_cast<std::size_t>(Str::Count)] = {
   "입문 ±20",
   "보통 ±15",
   "정밀 ±10",
-  "연주 패턴",
+  "패턴 만들기",
   "박",
   "등분",
   "연주할 칸을 선택하세요",
-  "미리듣기",
+  "▶ 미리듣기",
   "가이드",
   "적용",
   "자유 연습",
@@ -540,6 +544,8 @@ inline constexpr const char* kKo[static_cast<std::size_t>(Str::Count)] = {
   "누락",
   "추가",
   "1박 5연음",
+  "패턴 만들기",
+  "예시",
 };
 
 inline constexpr const char* tr(Lang lang, Str id) {

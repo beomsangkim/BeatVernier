@@ -49,7 +49,7 @@ If your interface has Direct Monitor, turn it on and leave **MONITOR** off in th
 
 ## Build your own rhythm
 
-Stop practice and press the **green + to the right of GRID** at the bottom. Divide **1–4 beats** into **1–32 equal steps** and choose where to play and where to rest. You can change the beat and step counts directly, even when a preset is selected.
+Stop practice and press **PATTERN** at the bottom. Divide **1–4 beats** into **1–32 equal steps** and choose where to play and where to rest. You can change the beat and step counts directly, or pick one of the starter examples below.
 
 ![The pattern editor with four beats, eight steps and notes on steps 1, 4, 5 and 8](docs/pattern-en.png)
 
@@ -59,8 +59,8 @@ Try mixing notes on and between beats. Count evenly and play only the **bold** w
 
 1. Set **4 BEATS** and **8 STEPS**, then press **ALL**. Each beat now has two steps.
 2. Click steps **2, 3, 6 and 7** to turn them into rests (−). Play the green steps **1, 4, 5 and 8**.
-3. Press **PREVIEW** to hear one cycle. Turn **GUIDE** on and press **APPLY → START** to hear a cue for each note. Once you know the rhythm, switch off the guide and keep the reference click.
-4. **Make it your own.** Try turning step 4 off and step 3 on. Press **PREVIEW** again to hear the second note land half a beat earlier.
+3. Press **▶ PREVIEW** to hear one cycle. Turn **GUIDE** on and press **APPLY → START** to hear a cue for each note. Once you know the rhythm, switch off the guide and keep the reference click.
+4. **Make it your own.** Try turning step 4 off and step 3 on. Press **▶ PREVIEW** again to hear the second note land half a beat earlier.
 
 | Goal | How |
 |---|---|
@@ -68,7 +68,7 @@ Try mixing notes on and between beats. Count evenly and play only the **bold** w
 | Read the results | **MISS** counts skipped notes. **EXTRA** counts notes on rests or additional notes within a step. Both are excluded from AVG POS and STEADY. |
 | Practice it again | Choose **SLOT 1–4 → SAVE** in the editor to overwrite that slot. **LOAD → APPLY** recalls the pattern at your current tempo. |
 | Start from a preset | Select **1 BEAT / 3**, **2 BEATS / 3**, **1 BEAT / 5** or **3 + 3 + 2**, then toggle any steps you like. |
-| Return to free practice | **+ → FREE** returns to the 1/4 grid and scores only the timing of the notes you play. |
+| Return to free practice | **GRID 1/4** at the bottom or **FREE** in the editor returns to the 1/4 grid and scores only the timing of the notes you play. |
 
 Applying a different pattern resets your results. [Export your session](#save-your-sessions) first if you want to keep it.
 

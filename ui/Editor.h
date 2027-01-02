@@ -35,22 +35,22 @@ constexpr Box langBtn{478, 9, 518, 33};
 constexpr Box setupBtn{524, 9, 582, 33};
 constexpr Box fullBtn{588, 9, 630, 33};
 
-// Bottom 5 Controls (Interaction Area)
-constexpr Box button{12, 313, 126, 347};
-constexpr Box tempo{136, 313, 280, 347};
-constexpr Box grid{290, 313, 398, 347};
-constexpr Box editPattern{366,313,398,347};
-constexpr Box patternPanel{32,46,608,309}, patternClose{558,53,594,75};
-constexpr Box phraseLength{46,119,216,147}, phraseSteps{226,119,396,147}, allNotes{406,119,474,147}, guideBtn{484,119,594,147};
+// Bottom 6 Controls (Interaction Area)
+constexpr Box button{12, 313, 108, 347};
+constexpr Box tempo{116, 313, 252, 347};
+constexpr Box grid{260, 313, 346, 347};
+constexpr Box editPattern{352, 313, 446, 347};
+constexpr Box patternPanel{32,44,608,310}, patternClose{560,48,594,68};
+constexpr Box phraseLength{46,78,198,106}, phraseSteps{206,78,366,106}, allNotes{374,78,450,106}, guideBtn{458,78,594,106};
 constexpr bv::Pattern presets[]{{1,3,7},{2,3,7},{1,5,31},{4,8,0x49}};
-constexpr Box phrases[]{{46,83,176,111},{185,83,315,111},{324,83,454,111},{463,83,594,111}};
-constexpr Box bankSlot{46,223,184,250}, bankSave{193,223,284,250}, bankLoad{293,223,400,250};
-constexpr Box audition{46,262,217,296}, freePlay{227,262,397,296}, applyPattern{407,262,594,296};
+constexpr Box phrases[]{{86,198,208,223},{214,198,336,223},{342,198,464,223},{470,198,594,223}};
+constexpr Box bankSlot{46,230,184,256}, bankSave{192,230,278,256}, bankLoad{286,230,392,256};
+constexpr Box audition{46,266,212,299}, freePlay{222,266,378,299}, applyPattern{388,266,594,299};
 inline Box cellBox(int i,int n) {
-  return {46+i*548/n,178,46+(i+1)*548/n-2,212};
+  return {54+i*532/n,143,54+(i+1)*532/n-2,184};
 }
-constexpr Box clickBox{408, 313, 520, 347};
-constexpr Box optionsBtn{530, 313, 628, 347};
+constexpr Box clickBox{454, 313, 546, 347};
+constexpr Box optionsBtn{554, 313, 628, 347};
 
 // Options Popover (above optionsBtn)
 constexpr Box popoverBox{438, 194, 628, 309};
@@ -922,7 +922,7 @@ protected:
       }
       if (grid.Contains(x,y)) {
         constexpr int next[]{1,2,4,bv::Settings::swingCode,3,1};
-        settings.setGrid(next[settings.gridCode()]);
+        settings.setGrid(settings.pattern.slots ? 1 : next[settings.gridCode()]);
       }
       if (!demo && clickBox.Contains(x, y)) {
         if (isStandalone || pluginClick) { onCycleClick(); dirty = true; return; }
