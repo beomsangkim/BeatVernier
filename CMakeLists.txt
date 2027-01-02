@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(BeatVernier VERSION 1.0.0 LANGUAGES C CXX)
+project(BeatVernier VERSION 1.1.0 LANGUAGES C CXX)
 
 if(APPLE)
   option(BV_MAC_STANDALONE "Build the CoreAudio app" ON)

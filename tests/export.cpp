@@ -13,6 +13,16 @@ static bool contains(const std::string& hay, const std::string& needle) {
 int main() {
   using namespace bv;
 
+  {
+    ExportSession phrase;
+    phrase.settings.pattern={2,3,5,true};
+    phrase.misses=2; phrase.extras=1;
+    phrase.hits={{0,0,0},{2,4,.666},{3,-6,1}};
+    const auto st=computeStats(phrase);
+    CHECK(st.beatCount[0]==1 && st.beatCount[1]==1 && st.beatCount[2]==1);
+    CHECK(contains(formatCsv(phrase),"X-X") && contains(formatCsv(phrase),"extra,1"));
+    CHECK(contains(formatMarkdown(phrase),"MISS 2") && contains(formatMarkdown(phrase),"EXTRA 1"));
+  }
   // 1. Empty session safety
   {
     ExportSession empty;
@@ -175,6 +185,22 @@ int main() {
   auto st=computeStats(tied);
   CHECK(st.p90AbsMs==10 && st.medianMs==0 && st.worstIndices.size()==5);
   for (unsigned i=0;i<5;++i) CHECK(st.worstIndices[i]==i);
+
+  // Pattern session with zero scored hits but non-zero MISS/EXTRA must export cleanly.
+  {
+    ExportSession emptyPat;
+    emptyPat.korean = false;
+    emptyPat.settings.bpm = 120;
+    emptyPat.settings.pattern = {2, 3, 7, false};
+    emptyPat.misses = 3;
+    emptyPat.extras = 1;
+    const std::string csv = formatCsv(emptyPat);
+    const std::string md = formatMarkdown(emptyPat);
+    const std::string txt = formatText(emptyPat);
+    CHECK(contains(csv, "miss,3") && contains(csv, "extra,1") && !contains(csv, "nan"));
+    CHECK(contains(md, "MISS 3") && contains(md, "EXTRA 1") && contains(md, "No scored hits recorded.") && !contains(md, "nan"));
+    CHECK(contains(txt, "MISS 3") && contains(txt, "EXTRA 1") && contains(txt, "No scored hits recorded.") && !contains(txt, "nan"));
+  }
   std::puts("PASS export");
   return 0;
 }

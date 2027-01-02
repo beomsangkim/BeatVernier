@@ -1,4 +1,4 @@
-BeatVernier 1.0  /  macOS 12+  /  Intel + Apple Silicon
+BeatVernier 1.1  /  macOS 12+  /  Intel + Apple Silicon
 
 한국어
 독립 앱과 플러그인 중 필요한 항목만 복사하세요.

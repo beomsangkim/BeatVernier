@@ -31,6 +31,86 @@ struct TestView : bvui::PixelView {
   bool onExport(bv::ExportFormat fmt) override { ++exportCalls; lastExportFmt = fmt; return exportReturn; }
   void onOpenExports() override { ++folderCalls; }
 
+  void rhythms() {
+    auto tap=[&](bvui::Box b){ click(b.MW(),b.MH(),false,false); };
+    using namespace bvui;
+    running=demo=setupOpen=reportOpen=optionsOpen=calibrating=false;
+    settings={};
+    tap(editPattern);
+    CHECK(patternOpen);
+    tap(phrases[1]);
+    tap(cellBox(1,3));
+    tap(guideBtn);
+    CHECK(draft.mask==5 && draft.guide);
+    draw();
+    tap(audition);
+    CHECK(previewing && input.preview && previewCell==0);
+    draw();
+    CHECK(*std::max_element(canvas.pixels.begin(), canvas.pixels.end()) < pixel::palette.size());
+    tap(audition);
+    CHECK(!input.preview && !running && previewCell==-1);
+    tap(applyPattern);
+    CHECK(!patternOpen && settings.pattern==draft && settings.mode==bv::Mode::Internal);
+    tap(editPattern);
+    tap(phrases[3]);
+    CHECK(draft.mask==0x49 && draft.guide);
+    tap(patternClose);
+    CHECK(settings.pattern.mask==5);
+    tap(editPattern);
+    // Shift-clicking phraseSteps '+' jumps by 4 and turns on all newly added cells.
+    tap(phrases[0]); // 1 beat / 3 slots, mask=7
+    click(phraseSteps.R-4, phraseSteps.MH(), true, false);
+    CHECK(draft.slots==7 && draft.mask==0x7f);
+    // Smart allNotes toggle: all ON -> beat 1 only -> all ON.
+    tap(allNotes);
+    CHECK(draft.mask==1u);
+    tap(allNotes);
+    CHECK(draft.mask==0x7f);
+    // Empty mask warns only on save/preview/apply, not on editing controls, and EN text fits.
+    draft={1,1,0,false};
+    tap(phraseLength);
+    CHECK(patternNotice==Str::Count);
+    tap(guideBtn);
+    CHECK(patternNotice==Str::Count && draft.guide);
+    tap(bankSave);
+    CHECK(patternNotice==Str::PickStep);
+    patternNotice=Str::Count;
+    tap(audition);
+    CHECK(patternNotice==Str::PickStep && !previewing);
+    patternNotice=Str::Count;
+    tap(applyPattern);
+    CHECK(patternNotice==Str::PickStep && patternOpen);
+    lang=Lang::En;
+    draw();
+    // Bottom bar siblings must not overlap and modal must follow instrument-first order.
+    CHECK(button.R < tempo.L && tempo.R < grid.L && grid.R < editPattern.L &&
+          editPattern.R < clickBox.L && clickBox.R < optionsBtn.L);
+    CHECK(phraseLength.B < cellBox(0,3).T && cellBox(0,3).B < phrases[0].T &&
+          phrases[0].B < bankSlot.T && bankSlot.B < applyPattern.T);
+    // Ensure EN PickStep text stays within [bankLoad.R+6, patternPanel.R-6].
+    CHECK(pixel::Canvas::measure(tr(Lang::En, Str::PickStep), 1) <= (patternPanel.R - 6) - (bankLoad.R + 6));
+    // Clicking the dimmed GRID 1/4 button while a custom pattern is active returns to 1/4 free play.
+    tap(patternClose);
+    settings.setGrid(1);
+    settings.pattern = {2, 3, 5, true};
+    tap(grid);
+    CHECK(!settings.pattern.slots && settings.division == 1);
+    tap(editPattern);
+    tap(freePlay);
+    CHECK(!settings.pattern.slots && settings.division == 1);
+    // MISS/EXTRA-only pattern session allows opening Report and exporting.
+    totalCount=0;
+    progress={0,2,0};
+    CHECK(hasSessionData());
+    exportCalls=0;
+    tap(optionsBtn);
+    tap(optReport);
+    CHECK(reportOpen);
+    tap(reportCsv);
+    CHECK(exportCalls==1 && lastExportFmt==bv::ExportFormat::Csv);
+    reportOpen=false;
+    progress={};
+  }
   void records() {
     settings={120,4,-36,bv::Mode::Host};
     sessionRate=8000;
@@ -341,6 +421,7 @@ int main() {
   bv::Settings config;
   TestView view(stream, config);
   view.test();
+  view.rhythms();
   view.records();
   std::puts("PASS pixels v2");
 }

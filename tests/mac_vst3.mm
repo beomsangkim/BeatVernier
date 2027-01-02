@@ -19,7 +19,7 @@ int main(int argc,char** argv) {
     assert(factory->queryInterface(IPluginFactory2_iid,(void**)&extended)==kResultOk);
     PClassInfo2 details{};
     assert(extended->getClassInfo2(0,&details)==kResultOk);
-    assert(!std::strcmp(details.vendor,"BeatVernier") && !std::strcmp(details.version,"1.0"));
+    assert(!std::strcmp(details.vendor,"BeatVernier") && !std::strcmp(details.version,"1.1"));
     extended->release();
     PClassInfo info{};
     assert(factory->getClassInfo(0,&info)==kResultOk);

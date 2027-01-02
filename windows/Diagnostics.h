@@ -69,7 +69,7 @@ public:
     if (std::fprintf(hits,"%u,%u,%s,%lld,%u,%.4f,%lld,",take,index,hit.reference?"reference":"scored",
                      static_cast<long long>(hit.sample),hz,hit.sample*1000./hz,static_cast<long long>(hit.step))<0 ||
         (!hit.reference && std::fprintf(hits,"%.4f",hit.deltaMs)<0) ||
-        std::fprintf(hits,",%d,%d,%d,%.1f,%s\r\n",s.bpm,4*s.division,s.gateDb,
+        std::fprintf(hits,",%d,%d,%d,%.1f,%s\r\n",s.bpm,s.pattern.slots?0:4*s.division,s.gateDb,
                      s.mode==bv::Mode::First ? 0. : s.offset/10.,s.gridName())<0 || std::fflush(hits))
       failed = true;
   }

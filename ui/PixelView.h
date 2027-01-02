@@ -48,13 +48,14 @@ class PixelView : public Editor {
   }
 
   const char* beatSlotLabel(std::int64_t step) const {
+    if (settings.pattern.slots) return bv::slotLabel(settings,step);
     static constexpr const char* qLabels[]{"1", "2", "3", "4"};
     static constexpr const char* eLabels[]{"1", "&", "2", "&", "3", "&", "4", "&"};
     static constexpr const char* sLabels[]{
       "1", "E", "&", "A", "2", "E", "&", "A", "3", "E", "&", "A", "4", "E", "&", "A"
     };
     if (settings.division==3) {
-      constexpr const char* tLabels[]{"1","TRI","LET","2","TRI","LET","3","TRI","LET","4","TRI","LET"};
+      static constexpr const char* tLabels[]{"1","TRI","LET","2","TRI","LET","3","TRI","LET","4","TRI","LET"};
       return tLabels[(step%12+12)%12];
     }
     if (settings.division == 1) return qLabels[((step % 4) + 4) % 4];
@@ -94,7 +95,7 @@ class PixelView : public Editor {
     c.text(46, 14, "BEAT", Bright, 2);
     c.text(94, 14, "VERNIER", Pocket, 2);
 
-    if (pluginClick) c.text(47,30,"VST3 1.0",Muted,1);
+    if (pluginClick) c.text(47,30,"VST3 1.1",Muted,1);
 
     // Quiet hardware/status pill (clickable -> Setup)
     const char* pill = demo ? s(Str::DemoBadge) :
@@ -130,6 +131,19 @@ class PixelView : public Editor {
       }
     }
 
+    if (settings.pattern.slots && !calibrating && !demo) {
+      const auto& p=settings.pattern;
+      // Show a bar when cycles tile it legibly, otherwise one cycle.
+      const bool bar=4%p.beats==0 && p.slots*4/p.beats<=32;
+      const int cells=bar ? p.slots*4/p.beats : p.slots;
+      const int cycle=bar && active ? (active-1)/p.beats : 0;
+      for (int i=0;i<cells;++i) {
+        const int x=302+i*112/cells;
+        const bool now=running && !countdown && progress.slot && int(progress.slot)+cycle*p.slots==i+1;
+        c.fill(x,now?32:34,302+(i+1)*112/cells-x-1,now?6:3,
+               now ? (p.plays(i)?Bright:Drag) : p.plays(i)?Pocket:Border);
+      }
+    }
     // 3 quiet flat header buttons (dim slightly during active play focus mode)
     const bool quiet = running && !setupOpen && !optionsOpen && !calibrating;
     const Color hFg = quiet ? Muted : Text;
@@ -154,7 +168,7 @@ class PixelView : public Editor {
     c.text(24, sy+13, s(Str::RushArrow), Rush, 1);
     c.right(sx+sw-12, sy+18, s(Str::DragArrow), Drag, 1);
 
-    if (settings.targetMs && !calibrating && !demo) {
+    if (settings.targetMs && !calibrating && !demo && !settings.pattern.slots) {
       char goal[24];
       std::snprintf(goal,sizeof goal,"TARGET %+d MS",settings.targetMs);
       c.center(173,sy+18,goal,Pocket,1);
@@ -180,6 +194,13 @@ class PixelView : public Editor {
       c.text(startX + nw + sepW, sy+13, tag, col, 1);
     } else {
       c.center(320, sy+18, demo ? s(Str::DemoData) : message(), demo ? Drag : Bright, 1);
+    }
+
+    if (settings.pattern.slots && !demo && !calibrating && !hideLive) {
+      std::snprintf(buf,sizeof buf,"%s %u",s(Str::MissNote),progress.miss);
+      c.center(126,sy+18,buf,progress.miss ? Drag : Muted,1);
+      std::snprintf(buf,sizeof buf,"%s %u",s(Str::ExtraNote),progress.extra);
+      c.center(503,sy+18,buf,progress.extra ? Drag : Muted,1);
     }
 
     // Scope ruler geometry (-50ms .. +50ms centered at x=332 to leave left beat rail)
@@ -373,9 +394,26 @@ class PixelView : public Editor {
     drawStepper(tempo, buf, !host && !calibrating, quiet);
     if (bpmEntry>=0) c.fill(tempo.L+stepWidth,tempo.B-3,tempo.W()-2*stepWidth,2,Pocket);
 
-    // 3. Grid selector
+    // 3. Grid selector + dedicated Pattern Maker button
     std::snprintf(buf, sizeof buf, "%s %s", s(Str::GridPrefix), settings.gridName());
-    flatButton(grid, buf, Base, secEdge, calibrating ? Muted : secFg, 1);
+    const bool hasPattern = settings.pattern.slots != 0 && !demo && !calibrating;
+    if (hasPattern) {
+      std::snprintf(buf, sizeof buf, "%s 1/4", s(Str::GridPrefix));
+      flatButton(grid, buf, Base, Line, Muted);
+    } else {
+      if (Canvas::measure(buf, 1) > grid.W() - 10)
+        std::snprintf(buf, sizeof buf, "%s", settings.gridName());
+      flatButton(grid, buf, Base, secEdge, calibrating ? Muted : secFg);
+    }
+    if (demo || calibrating) {
+      flatButton(editPattern, s(Str::PatternBtn), Base, Line, Muted);
+    } else if (settings.pattern.slots) {
+      const auto& p = settings.pattern;
+      std::snprintf(buf, sizeof buf, "%d / %d%s", p.beats, p.slots, p.guide ? " +G" : "");
+      flatButton(editPattern, buf, PocketBg, Pocket, Pocket);
+    } else {
+      flatButton(editPattern, s(Str::PatternBtn), Surface, PocketLine, Pocket);
+    }
 
     // 4. Click level or offset shortcut
     if (isStandalone || pluginClick) {
@@ -398,6 +436,88 @@ class PixelView : public Editor {
                optHi ? PocketLine : secEdge, optHi ? Pocket : secFg, 1);
   }
 
+  void drawPattern() {
+    if (!patternOpen) return;
+    auto& c=canvas;
+    c.dim(0,42,width,height-42,Void);
+    c.box(patternPanel.L,patternPanel.T,patternPanel.W(),patternPanel.H(),Border,Base);
+    c.fill(patternPanel.L+1,patternPanel.T+1,patternPanel.W()-2,26,Surface);
+    c.fill(patternPanel.L+1,patternPanel.T+27,patternPanel.W()-2,1,Line);
+    c.text(46,52,s(Str::PatternTitle),Bright,1);
+    char buf[80];
+    const int bpm=previewTempo();
+    std::snprintf(buf,sizeof buf,"%d BPM",bpm);
+    c.right(548,58,buf,Muted,1);
+    flatButton(patternClose,s(Str::Close),Base,Border,Text);
+
+    // Row 1: Builder controls (beats, steps, smart ALL, guide)
+    std::snprintf(buf,sizeof buf,"%d %s",draft.beats,s(Str::Lengths));
+    drawStepper(phraseLength,buf,true,false);
+    std::snprintf(buf,sizeof buf,"%d %s",draft.slots,s(Str::Slices));
+    drawStepper(phraseSteps,buf,true,false);
+    pillOption(allNotes,s(Str::RestoreAll),draft.mask==bv::Pattern::all(draft.slots));
+    std::snprintf(buf,sizeof buf,"%s %s",s(Str::GuideTone),s(draft.guide?Str::On:Str::Off));
+    pillOption(guideBtn,buf,draft.guide);
+
+    // Row 2: Hero interactive step sequencer tray
+    c.box(46,114,548,76,Border,Void);
+    c.text(54,119,s(Str::PatternTip),Muted,1);
+    const int activeCount=std::popcount(draft.mask);
+    std::snprintf(buf,sizeof buf,"%d / %d",activeCount,draft.slots);
+    c.right(586,125,buf,activeCount>0 ? Pocket : Drag,1);
+    for (int i=0;i<draft.beats;++i) c.fill(54+i*532/draft.beats,135,2,6,Rush);
+    for (int i=0;i<draft.slots;++i) {
+      const auto r=cellBox(i,draft.slots);
+      const bool on=draft.plays(i);
+      const bool now=previewing && previewCell==i;
+      c.box(r.L,r.T,r.W(),r.H(),
+            now ? (on ? Bright : Drag) : (on ? PocketLine : Line),
+            now ? (on ? PocketBg : Elevated) : (on ? PocketBg : Surface));
+      if (on || now)
+        c.fill(r.L+2,r.T+2,std::max(1,r.W()-4),3,now ? (on ? Bright : Drag) : Pocket);
+      if (draft.slots<=16) {
+        if (on) {
+          std::snprintf(buf,sizeof buf,"%d",i+1);
+          c.center(r.MW(),r.MH()+2,buf,Bright,1);
+        } else {
+          c.fill(r.MW()-3,r.MH()+1,6,2,now ? Drag : Muted);
+        }
+      } else {
+        c.fill(r.MW()-(on?3:2),r.MH()-(on?2:0),on?6:4,on?6:2,
+               now ? (on ? Bright : Drag) : (on ? Pocket : Muted));
+      }
+    }
+
+    // Row 3a: Quiet examples shelf
+    c.text(46,205,s(Str::PatternExamples),Muted,1);
+    const char* names[]{s(Str::OneTriplet),s(Str::TwoTriplet),s(Str::FiveNotes),"3 + 3 + 2"};
+    for (int i=0;i<4;++i) {
+      const auto& p=presets[i];
+      const bool match=draft.beats==p.beats && draft.slots==p.slots && draft.mask==p.mask;
+      flatButton(phrases[i],names[i],match ? PocketBg : Base,match ? PocketLine : Line,
+                 match ? Pocket : Muted,1);
+    }
+
+    // Row 3b: Saved local slots
+    std::snprintf(buf,sizeof buf,"%s %d",s(Str::StepSlot),bank);
+    drawStepper(bankSlot,buf,true,true);
+    flatButton(bankSave,s(Str::SaveSlot),Base,draft.valid() ? Border : Line,
+               draft.valid() ? Text : Border,1);
+    flatButton(bankLoad,s(Str::LoadSlot),Base,Border,Text,1);
+    if (patternNotice!=Str::Count)
+      c.center(493,243,s(patternNotice),
+               patternNotice==Str::LoadedSlot || patternNotice==Str::SavedSlot ? Pocket : Drag,1);
+
+    // Row 4: Action footer
+    pillOption(audition,s(previewing ? Str::Stop : running ? Str::StopPreview : Str::Audition),previewing,
+               previewing || (!running && draft.valid()),Rush);
+    const bool hasCustom=settings.pattern.slots!=0;
+    flatButton(freePlay,s(Str::FreeGrid),Base,!previewing && hasCustom ? Border : Line,
+               previewing ? Border : hasCustom ? Text : Muted,1);
+    flatButton(applyPattern,s(Str::ApplyPattern),draft.valid()&&!previewing?Pocket:Muted,
+               draft.valid()&&!previewing?Pocket:Line,Void,1);
+  }
+
   void drawPopover() {
     if (!optionsOpen) return;
     auto& c = canvas;
@@ -408,7 +528,7 @@ class PixelView : public Editor {
     if (demo)
       pillOption(optReport, smooth ? s(Str::SmoothOpt) : s(Str::EcoOpt), smooth, true, Pocket);
     else
-      pillOption(optReport, s(Str::ReportOpt), false, totalCount > 0, Pocket);
+      pillOption(optReport, s(Str::ReportOpt), false, hasSessionData(), Pocket);
     pillOption(optDemo, demo ? s(Str::LiveOpt) : s(Str::DemoOpt), demo, true, Drag);
   }
 
@@ -613,6 +733,11 @@ class PixelView : public Editor {
     // 4-beat average bar chart (-25 .. +25 ms)
     c.box(88, 152, 464, 106, Line, Surface);
     c.text(100, 160, s(Str::RepByBeat), Text, 1);
+    if (settings.pattern.slots) {
+      char summary[64];
+      std::snprintf(summary,sizeof summary,"%s %u   %s %u",s(Str::MissNote),progress.miss,s(Str::ExtraNote),progress.extra);
+      c.right(540,166,summary,Drag,1);
+    }
     constexpr int midX = 320, halfW = 140;
     for (int b = 0; b < 4; ++b) {
       const int ry = 182 + b * 18;
@@ -633,7 +758,7 @@ class PixelView : public Editor {
       }
     }
 
-    const bool canExp = exportSupported && totalCount > 0;
+    const bool canExp = exportSupported && hasSessionData();
     pillOption(reportCsv, "CSV", exportNotice == 1, canExp, Pocket);
     pillOption(reportMd, "MD", exportNotice == 2, canExp, Pocket);
     pillOption(reportTxt, "TXT", exportNotice == 3, canExp, Pocket);
@@ -655,6 +780,7 @@ protected:
     drawPopover();
     drawSetupDrawer();
     drawReport();
+    drawPattern();
   }
 };
 } // namespace bvui

@@ -248,7 +248,61 @@ void checkCountIn() {
   }
 }
 
+void checkPattern() {
+  Settings s{120,1,-36,Mode::Internal};
+  for (int beats=1;beats<=4;++beats) for (int n=1;n<=32;++n) {
+    s.pattern={beats,n,Pattern::all(n),true};
+    CHECK(Pattern::unpack(s.pattern.pack())==s.pattern);
+    Grid g(44100,s);
+    for (int k:{-12,0,1,31,1024,1000001}) {
+      const auto x=g.position(k);
+      CHECK(std::abs(x-s.beatForStep(k)*22050.)<=.50001);
+      CHECK(g.match(0,x).step==k);
+      if (k>0) CHECK(g.stepAt(x-1)==k-1 && g.stepAt(x)==k);
+    }
+  }
+  CHECK(!Pattern::unpack(~0ull).valid());
+  s.pattern={2,3,5,true}; // X - X
+  CHECK(s.quarter(-1)==-1 && s.quarter(2)==1);
+  for (auto mode:{Mode::Internal,Mode::Host}) {
+    Input bus;
+    s.mode=mode;
+    const unsigned take=bus.start(s);
+    std::vector<float> x(48000);
+    x[0]=x[6000]=x[16000]=.8f; // hit, double, rest, then a miss
+    int n=0;
+    for (int i=0;i<48000;i+=127) {
+      float* ptr[]{x.data()+i};
+      bus.process(48000,ptr,1,std::min(127,48000-i),{i/24000.,120,0,true});
+      bus.drain(take,[&](Hit h){ CHECK(h.step==0 && h.deltaMs==0); ++n; });
+    }
+    auto r=bus.patternProgress(take);
+    CHECK(n==1 && r.miss==1 && r.extra==2);
+    if (mode==Mode::Host) {
+      float* ptr[]{x.data()};
+      bus.process(48000,ptr,1,64,{2,120,0,false});
+      CHECK(bus.patternProgress(take).slot==0);
+      bus.process(48000,ptr,1,64,{200,120,0,true});
+      CHECK(bus.patternProgress(take).miss==1); // seek, no phantom misses
+    }
+  }
+  s.mode=Mode::First;
+  s.pattern={2,3,6};
+  Analyzer a;
+  a.reset(48000,s);
+  std::vector<float> x(48000);
+  x[0]=x[16000]=x[32000]=.8f;
+  float* ptr[]{x.data()};
+  int n=0;
+  a.process(ptr,1,40000,[&](Hit h){
+    CHECK(h.step==++n && h.reference==(n==1));
+  });
+  CHECK(n==2 && !a.patternScore().miss && a.patternScore().extra==1);
+  std::puts("PASS arbitrary grids, rests, first hit, silent misses, duplicate hits and seeks");
+}
+
 int main() {
+  checkPattern();
   for (int ratio=0;ratio<=13;++ratio) for (int target:{-15,0,10,15}) {
     Settings s{120,2,-36,Mode::Internal};
     s.swing=true;

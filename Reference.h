@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Pattern.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -33,16 +34,22 @@ struct Settings {
   int swingIndex=0, targetMs=0;
   // 0 = Tight (±10 ms / >25 ms), 1 = Normal (±15 ms / >30 ms), 2 = Easy (±20 ms / >40 ms).
   int tolerance = 1;
+  Pattern pattern{};
+  std::int64_t quarter(std::int64_t step) const {
+    return pattern.slots ? pattern.quarter(step) : step/division-(step%division<0);
+  }
   int pocketMs() const { return tolerance == 0 ? 10 : tolerance == 2 ? 20 : 15; }
   int alertMs() const { return tolerance == 0 ? 25 : tolerance == 2 ? 40 : 30; }
   int split() const { return swingIndex ? 3*(54+swingIndex) : 200; }
   int playbackCode() const { return gridCode() | (swingIndex<<3); }
   int gridCode() const { return swing ? swingCode : division; }
   void setGrid(int code) {
+    pattern={};
     swing=code==swingCode;
     division=swing ? 2 : code;
   }
   const char* gridName() const {
+    if (pattern.slots) return pattern.beats==2 && pattern.slots==3 && pattern.mask==7 ? "1/4T" : "CUSTOM";
     return swing ? "SWING" : division==3 ? "1/8T" : division==4 ? "1/16" : division==2 ? "1/8" : "1/4";
   }
   // 300 ticks per quarter represent both whole percentages and exact triplets.
@@ -50,6 +57,7 @@ struct Settings {
     return step*150 + (step%2 ? split()-150 : 0);
   }
   double beatForStep(std::int64_t step) const {
+    if (pattern.slots) return double(step)*pattern.beats/pattern.slots;
     return swing ? swingTick(step)/300. : double(step)/division;
   }
   void selectMic(bool enabled) {
@@ -151,7 +159,7 @@ public:
     const double corrected = sample - (settings.offset + settings.targetMs*10) * double(hz) / 10000.;
     const double beat=beatAt(corrected,hz);
     const double whole=std::floor(beat);
-    const double index=settings.swing ? 2*whole+int(beat-whole>=settings.split()/300.) : beat*settings.division;
+    const double index=settings.pattern.slots ? beat*settings.pattern.slots/settings.pattern.beats : settings.swing ? 2*whole+int(beat-whole>=settings.split()/300.) : beat*settings.division;
     const auto step = static_cast<std::int64_t>(std::floor(index));
     const double left = corrected - sampleAt(settings.beatForStep(step),hz);
     const double right = corrected - sampleAt(settings.beatForStep(step+1),hz);

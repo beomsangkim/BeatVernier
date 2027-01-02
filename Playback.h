@@ -32,18 +32,21 @@ struct Playback {
   // Bit 3: mute every fourth practice bar.
   unsigned rhythm = 0;
   const std::atomic<unsigned>* liveRhythm = nullptr;
+  GuideBlock guide{};
   int clickDivision(int scoring) const {
     if (rhythm>>4) return 1;
     constexpr int codes[]{0,1,2,4,1,1,3,Settings::swingCode};
     return (rhythm&7) ? (codes[rhythm&7] | (scoring & ~7)) : scoring;
   }
-  bool enabled() const { return monitor || click > 0; }
+  bool enabled() const { return monitor || click > 0 || guide.enabled(); }
 };
 
 // Called on one audio thread. Prepare all storage before starting the
 // streams. The monitor FIFO and the metronome have independent cursors.
 class Mixer {
   Playback config;
+  GuideVoice voice;
+  std::int64_t guideStart=0;
   std::vector<float> fifo;
   std::array<std::vector<float>,2> ticks;
   unsigned read = 0, count = 0, inputRate = 0, outputRate = 0;
@@ -109,6 +112,9 @@ public:
     reserve = std::max(inPeriod, unsigned(std::ceil(double(outPeriod)*inRate/outRate)));
     if (!reserve) reserve = inRate/100;
     fifo.resize(config.monitor ? inRate/16 : 0);
+    guideStart=options.countIn ? Grid(outRate,{options.bpm,1}).position(4) : 0;
+    voice.reset();
+    voice.begin(options.guide,outRate);
     if (config.click <= 0) return;
     setClickGrid(config.clickDivision(options.division));
     // Short, decaying metronome pulses. Accent beat one of each group of four.
@@ -145,6 +151,7 @@ public:
   // Retain the quarter-note clock across live changes. Only move the next
   // unsent tick, never rewind or retrigger a click already sent to the device.
   void updateGrid() {
+    if (config.liveRhythm && !config.guide.token) voice.setGap(bool(config.liveRhythm->load()&8));
     if (config.click<=0 || !config.liveDivision) return;
     updateGrid(config.liveDivision->load(std::memory_order_relaxed),
                config.liveRhythm ? config.liveRhythm->load(std::memory_order_relaxed) : config.rhythm);
@@ -204,6 +211,7 @@ public:
 
   float sample() {
     float out = monitorSample();
+    if (config.guide.enabled() && frame>=guideStart) out+=voice.sample();
     if (config.click > 0) {
       if (frame == next) {
         const int div=config.division;

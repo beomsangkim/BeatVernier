@@ -8,10 +8,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifndef BV_VERSION
-#define BV_VERSION "1.0"
+#define BV_VERSION "1.1"
 #endif
 
 namespace bv {
@@ -39,6 +40,7 @@ struct ExportSession {
   bool blindMode = false;
   bool overflow = false;
   std::vector<ExportHit> hits;
+  unsigned misses=0, extras=0;
 };
 
 struct ExportStats {
@@ -156,9 +158,19 @@ inline void computeMeanSd(double sum, double sumSq, int n, double& mean, double&
   sd = std::sqrt(std::max(0.0, sumSq / n - mean * mean));
 }
 
+inline std::pair<std::int64_t, int> barBeat(const Settings& s, std::int64_t step) {
+  const std::int64_t qIdx = s.quarter(step);
+  return {floorDiv(qIdx, 4) + 1, floorMod(qIdx, 4) + 1};
+}
+
 } // namespace detail
 
 inline const char* slotLabel(const Settings& s, std::int64_t step) {
+  if (s.pattern.slots) {
+    static constexpr const char* labels[]{"1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16",
+                                          "17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32"};
+    return labels[s.pattern.index(step)];
+  }
   static constexpr const char* qLabels[4]{"1", "2", "3", "4"};
   static constexpr const char* eLabels[8]{"1", "&", "2", "&", "3", "&", "4", "&"};
   static constexpr const char* tLabels[12]{
@@ -232,6 +244,13 @@ inline const char* verdictLabel(double deltaMs, bool ko, int pocketMs = 15, int 
   return ko ? "늦음" : "Drag";
 }
 
+inline std::string patternSummary(const ExportSession& s) {
+  auto p=s.settings.pattern;
+  std::string line=std::to_string(p.beats)+" / "+std::to_string(p.slots)+"  ";
+  for (int i=0;i<p.slots;++i) line+=p.plays(i)?'X':'-';
+  return line+(p.guide?"  GUIDE ON":"  GUIDE OFF");
+}
+
 inline std::string makeFilename(const std::string& fileStamp, const ExportSession& s, ExportFormat fmt) {
   std::string grid = s.settings.gridName();
   for (char& c : grid) {
@@ -251,7 +270,7 @@ inline ExportStats computeStats(const ExportSession& s) {
   st.count = n;
   if (n == 0) return st;
 
-  const int div = std::max(1, s.settings.division);
+  const int div = s.settings.pattern.slots ? s.settings.pattern.slots : s.settings.division;
   double sum = 0.0, sumSq = 0.0;
   std::array<double, 4> bSum{}, bSq{};
   double onSum = 0.0, onSq = 0.0, offSum = 0.0, offSq = 0.0;
@@ -289,7 +308,7 @@ inline ExportStats computeStats(const ExportSession& s) {
     else if (d <= st.alertMs) ++st.bucket[3];
     else ++st.bucket[4];
 
-    const std::int64_t qIdx = detail::floorDiv(h.step, div);
+    const std::int64_t qIdx = s.settings.quarter(h.step);
     const int beat = detail::floorMod(qIdx, 4);
     ++st.beatCount[beat];
     bSum[beat] += d;
@@ -297,7 +316,8 @@ inline ExportStats computeStats(const ExportSession& s) {
     if (ad <= st.pocketMs) ++st.beatPocket[beat];
 
     if (div > 1) {
-      if (detail::floorMod(h.step, div) == 0) {
+      const int span = s.settings.pattern.slots ? s.settings.pattern.beats : 1;
+      if (detail::floorMod(h.step * span, div) == 0) {
         ++st.onBeatCount;
         onSum += d;
         onSq += d * d;
@@ -348,7 +368,6 @@ inline ExportStats computeStats(const ExportSession& s) {
 inline std::string formatCsv(const ExportSession& s) {
   const bool ko = s.korean;
   const auto st = computeStats(s);
-  const int div = std::max(1, s.settings.division);
   const double bpm = s.actualBpm >= 1.0 ? s.actualBpm : double(s.settings.bpm);
 
   std::string out = "\xEF\xBB\xBF";
@@ -357,6 +376,11 @@ inline std::string formatCsv(const ExportSession& s) {
   if (!s.timestamp.empty()) detail::appendCsvRow(out, {ko ? "일시" : "timestamp", s.timestamp});
   if (!s.hostLabel.empty()) detail::appendCsvRow(out, {ko ? "환경" : "host", s.hostLabel});
   detail::appendCsvRow(out, {ko ? "기준 모드" : "mode", modeSummary(s.settings.mode, ko)});
+  if (s.settings.pattern.slots) {
+    detail::appendCsvRow(out, {"pattern", patternSummary(s)});
+    detail::appendCsvRow(out, {"miss", std::to_string(s.misses)});
+    detail::appendCsvRow(out, {"extra", std::to_string(s.extras)});
+  }
   detail::appendCsvRow(out, {"target_ms", std::to_string(s.settings.targetMs)});
   detail::appendCsvRow(out, {"pocket_ms", std::to_string(st.pocketMs)});
   detail::appendCsvRow(out, {"swing_ratio", s.settings.swingIndex ? std::to_string(s.settings.swingIndex+54)+"%" : "2:1"});
@@ -413,9 +437,7 @@ inline std::string formatCsv(const ExportSession& s) {
   });
   for (std::size_t i = 0; i < s.hits.size(); ++i) {
     const auto& h = s.hits[i];
-    const std::int64_t qIdx = detail::floorDiv(h.step, div);
-    const std::int64_t bar = detail::floorDiv(qIdx, 4) + 1;
-    const int beat = detail::floorMod(qIdx, 4) + 1;
+    const auto [bar, beat] = detail::barBeat(s.settings, h.step);
     detail::appendCsvRow(out, {
       std::to_string(i + 1),
       detail::fmt("%.3f", h.timeSec),
@@ -455,7 +477,7 @@ inline std::string segmentReport(const ExportSession& s) {
 inline std::string formatMarkdown(const ExportSession& s, bool withAiPrompt = true) {
   const bool ko = s.korean;
   const auto st = computeStats(s);
-  const int div = std::max(1, s.settings.division);
+  const int div = s.settings.pattern.slots ? s.settings.pattern.slots : s.settings.division;
   const double bpm = s.actualBpm >= 1.0 ? s.actualBpm : double(s.settings.bpm);
 
   std::string out;
@@ -463,6 +485,8 @@ inline std::string formatMarkdown(const ExportSession& s, bool withAiPrompt = tr
 
   out += ko ? "- **버전:** BeatVernier " : "- **Version:** BeatVernier ";
   out += s.version + "\n";
+  if (s.settings.pattern.slots)
+    out+=detail::fmt("- %s · MISS %u · EXTRA %u\n",patternSummary(s).c_str(),s.misses,s.extras);
   if (!s.timestamp.empty())
     out += (ko ? "- **일시:** " : "- **Date:** ") + s.timestamp + "\n";
   if (!s.hostLabel.empty())
@@ -553,9 +577,7 @@ inline std::string formatMarkdown(const ExportSession& s, bool withAiPrompt = tr
             : "## Top 5 Outliers\n\n| # | Bar.Beat(Slot) | Time | Offset | Verdict |\n|---:|---|---:|---:|---|\n";
   for (std::size_t idx : st.worstIndices) {
     const auto& h = s.hits[idx];
-    const std::int64_t qIdx = detail::floorDiv(h.step, div);
-    const std::int64_t bar = detail::floorDiv(qIdx, 4) + 1;
-    const int beat = detail::floorMod(qIdx, 4) + 1;
+    const auto [bar, beat] = detail::barBeat(s.settings, h.step);
     out += detail::fmt("| %zu | %lld.%d(%s) | %.2fs | %+.2f ms | %s |\n",
                        idx + 1, static_cast<long long>(bar), beat, slotLabel(s.settings, h.step),
                        h.timeSec, h.deltaMs, verdictLabel(h.deltaMs, ko, st.pocketMs, st.alertMs));
@@ -566,9 +588,7 @@ inline std::string formatMarkdown(const ExportSession& s, bool withAiPrompt = tr
   out += ko ? "## 타점 기록\n\n" : "## Hit Log\n\n";
   auto appendHitRow = [&](std::size_t i) {
     const auto& h = s.hits[i];
-    const std::int64_t qIdx = detail::floorDiv(h.step, div);
-    const std::int64_t bar = detail::floorDiv(qIdx, 4) + 1;
-    const int beat = detail::floorMod(qIdx, 4) + 1;
+    const auto [bar, beat] = detail::barBeat(s.settings, h.step);
     out += detail::fmt("| %zu | %.2fs | %lld.%d(%s) | %+.2f ms | %s |\n",
                        i + 1, h.timeSec, static_cast<long long>(bar), beat,
                        slotLabel(s.settings, h.step), h.deltaMs, verdictLabel(h.deltaMs, ko, st.pocketMs, st.alertMs));
@@ -586,10 +606,10 @@ inline std::string formatMarkdown(const ExportSession& s, bool withAiPrompt = tr
     std::size_t pos = 0;
     while (pos < s.hits.size()) {
       const auto start=pos;
-      const std::int64_t curBar = detail::floorDiv(detail::floorDiv(s.hits[pos].step, div), 4) + 1;
+      const std::int64_t curBar = detail::floorDiv(s.settings.quarter(s.hits[pos].step), 4) + 1;
       double bSum = 0.0, bSq = 0.0;
       int bN = 0;
-      while (pos < s.hits.size() && s.hits[pos].segment == s.hits[start].segment && detail::floorDiv(detail::floorDiv(s.hits[pos].step, div), 4) + 1 == curBar) {
+      while (pos < s.hits.size() && s.hits[pos].segment == s.hits[start].segment && detail::floorDiv(s.settings.quarter(s.hits[pos].step), 4) + 1 == curBar) {
         const double d = s.hits[pos].deltaMs;
         bSum += d;
         bSq += d * d;
@@ -632,7 +652,7 @@ inline std::string formatMarkdown(const ExportSession& s, bool withAiPrompt = tr
 inline std::string formatText(const ExportSession& s) {
   const bool ko = s.korean;
   const auto st = computeStats(s);
-  const int div = std::max(1, s.settings.division);
+  const int div = s.settings.pattern.slots ? s.settings.pattern.slots : s.settings.division;
   const double bpm = s.actualBpm >= 1.0 ? s.actualBpm : double(s.settings.bpm);
 
   std::string out;
@@ -648,6 +668,8 @@ inline std::string formatText(const ExportSession& s) {
 
   out += "========================================\n";
   out += "BeatVernier " + s.version + "\n";
+  if (s.settings.pattern.slots)
+    out+=detail::fmt("%s | MISS %u | EXTRA %u\n",patternSummary(s).c_str(),s.misses,s.extras);
   if (!s.timestamp.empty()) out += (ko ? "일시: " : "Date: ") + s.timestamp + "\n";
   if (!s.hostLabel.empty()) out += (ko ? "환경: " : "Host: ") + s.hostLabel + "\n";
   out += detail::fmt(ko ? "설정: %.1f BPM | %s | %s | %s | 클릭 %s | 판정 ±%d ms\n" : "Setup: %.1f BPM | %s | %s | %s | Click %s | Band ±%d ms\n",
@@ -706,9 +728,7 @@ inline std::string formatText(const ExportSession& s) {
   out += ko ? "[가장 크게 벗어난 타점 Top 5]\n" : "[Top 5 Outliers]\n";
   for (std::size_t idx : st.worstIndices) {
     const auto& h = s.hits[idx];
-    const std::int64_t qIdx = detail::floorDiv(h.step, div);
-    const std::int64_t bar = detail::floorDiv(qIdx, 4) + 1;
-    const int beat = detail::floorMod(qIdx, 4) + 1;
+    const auto [bar, beat] = detail::barBeat(s.settings, h.step);
     out += detail::fmt("  #%zu  %lld.%d(%s)  %.2fs  %+.2f ms  (%s)\n",
                        idx + 1, static_cast<long long>(bar), beat,
                        slotLabel(s.settings, h.step), h.timeSec, h.deltaMs,
@@ -719,9 +739,7 @@ inline std::string formatText(const ExportSession& s) {
   out += ko ? "[타점 목록]\n" : "[Hits]\n";
   auto appendLine = [&](std::size_t i) {
     const auto& h = s.hits[i];
-    const std::int64_t qIdx = detail::floorDiv(h.step, div);
-    const std::int64_t bar = detail::floorDiv(qIdx, 4) + 1;
-    const int beat = detail::floorMod(qIdx, 4) + 1;
+    const auto [bar, beat] = detail::barBeat(s.settings, h.step);
     out += detail::fmt("  #%zu\t%.2fs\t%lld.%d(%s)\t%+.2f ms\t%s\n",
                        i + 1, h.timeSec, static_cast<long long>(bar), beat,
                        slotLabel(s.settings, h.step), h.deltaMs, verdictLabel(h.deltaMs, ko, st.pocketMs, st.alertMs));
