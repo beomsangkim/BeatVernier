@@ -86,7 +86,10 @@ Steinberg::tresult PLUGIN_API BeatVernier::process(Steinberg::Vst::ProcessData& 
 
 void BeatVernier::ProcessBlock(sample** inputs, sample** outputs, int frames)
 {
-  input.process(static_cast<int>(GetSampleRate() + 0.5), inputs, NInChansConnected(), frames, transport);
+  const int rate=static_cast<int>(GetSampleRate()+.5);
+  bv::GuideBlock sound;
+  input.process(rate, inputs, NInChansConnected(), frames, transport, nullptr, &sound);
+  guide.begin(GetRenderingOffline() ? bv::GuideBlock{} : sound,rate);
   for (int ch = 0; ch < NOutChansConnected(); ++ch) {
 #ifndef APP_API
     if (ch < NInChansConnected()) {
@@ -96,5 +99,11 @@ void BeatVernier::ProcessBlock(sample** inputs, sample** outputs, int frames)
 #endif
     // Keep standalone monitoring off to avoid microphone feedback.
     std::fill_n(outputs[ch], frames, sample{});
+  }
+  if (sound.enabled() && !GetRenderingOffline()) {
+    for (int i=0;i<frames;++i) {
+      const auto y=guide.sample();
+      for (int ch=0;ch<NOutChansConnected();++ch) outputs[ch][i]+=y;
+    }
   }
 }

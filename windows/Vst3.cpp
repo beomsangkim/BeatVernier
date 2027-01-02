@@ -60,6 +60,7 @@ class Analyzer final : public IComponent, public IAudioProcessor, public IEditCo
   int rate=0;
   bool offline=false;
   bv::Mixer mixer;
+  bv::GuideVoice voice;
   std::atomic<bool> auxActive{false};
 
   template<class Sample>
@@ -82,24 +83,29 @@ class Analyzer final : public IComponent, public IAudioProcessor, public IEditCo
     auxReady.store(available,std::memory_order_relaxed);
     // Analyze the dry bus before modifying any in-place buffer.
     bv::Input::PracticeBlock block;
+    bv::GuideBlock guide;
     if (!offline && data.processMode!=kOffline)
-      input.process(rate,src,count,data.numSamples,bv::readVst(data.processContext),&block);
+      input.process(rate,src,count,data.numSamples,bv::readVst(data.processContext),&block,&guide);
 
     for (int ch=0;ch<count;++ch)
       if (dst[ch]!=src[ch]) std::copy_n(src[ch],data.numSamples,dst[ch]);
     if (aux) for (int ch=0;ch<2;++ch) std::fill_n(aux[ch],data.numSamples,Sample(0));
-    if (!block.bpm) return kResultOk;
+
 
     const unsigned controls=clickControls.load(std::memory_order_acquire);
     const unsigned pattern=(controls>>2)&255;
     const bool separate=controls&1024;
+    guide.gap=bool(pattern&8) && !guide.token;
+    voice.begin(guide,rate);
+    if (!block.bpm && !guide.enabled()) return kResultOk;
     constexpr float gains[]{0,.04f,.10f,.20f};
     const float gain=separate && !available ? 0 : gains[controls&3];
-    if (!block.frame) mixer.restartClick(block.bpm,block.division,pattern);
-    else mixer.updateGrid(block.division,pattern);
+    if (block.bpm && !block.frame) mixer.restartClick(block.bpm,block.division,pattern);
+    else if (block.bpm) mixer.updateGrid(block.division,pattern);
     bool sounded=false;
     for (int i=0;i<data.numSamples;++i) {
-      const Sample pulse=Sample(gain*mixer.sample());
+      const auto tap=voice.sample();
+      const Sample pulse=Sample((block.bpm ? gain*mixer.sample() : 0.f)+(separate && !available ? 0.f : tap));
       if (!pulse) continue;
       sounded=true;
       if (separate) aux[0][i]=aux[1][i]=pulse;
@@ -181,6 +187,15 @@ public:
       s.mic, s.otherGateDb, s.otherOffset, int(s.analysis), s.swingIndex, s.targetMs,
       int32(savedRhythm), int32(savedLevel), savedAux, s.tolerance};
     int32 n=0;
+    if (s.pattern.slots) {
+      data[0]=0x33564242;
+      const auto word=s.pattern.pack();
+      int32 extended[18]{};
+      std::copy_n(data,16,extended);
+      extended[16]=int32(word);
+      extended[17]=int32(word>>32);
+      return stream->write(extended,sizeof extended,&n)==kResultOk && n==sizeof extended ? kResultOk : kResultFalse;
+    }
     return stream->write(data,sizeof data,&n)==kResultOk && n==sizeof data ? kResultOk : kResultFalse;
   }
   tresult PLUGIN_API setBusArrangements(SpeakerArrangement* in,int32 ni,SpeakerArrangement* out,int32 no) override {
@@ -303,7 +318,7 @@ class View final : public IPlugView, private HostView {
     owner.savedLevel=clickLevel;
     owner.savedAux=separateClick;
     const bool practicing=running && !demo && !calibrating && settings.mode==bv::Mode::Internal;
-    owner.clickControls.store(practicing ? clickLevel | (rhythm<<2) | (unsigned(separateClick)<<10) : 0,
+    owner.clickControls.store((practicing ? clickLevel : 0u) | (rhythm<<2) | (unsigned(separateClick)<<10),
                               std::memory_order_release);
     if (!practicing) { useAudioClock=false; countdown=0; }
   }
@@ -354,6 +369,7 @@ class View final : public IPlugView, private HostView {
       owner.handler->setDirty(true);
   }
   void detach() {
+    endPreview();
     owner.clickControls=0;
     input.stop();
     running=calibrating=measuringNoise=false;
@@ -390,6 +406,8 @@ class View final : public IPlugView, private HostView {
 #endif
 public:
   void restore() {
+    endPreview();
+    patternOpen=false;
     clickLevel=owner.savedLevel;
     rhythm=owner.savedRhythm;
     separateClick=owner.savedAux;
@@ -517,12 +535,18 @@ public:
 };
 
 tresult PLUGIN_API Analyzer::setState(IBStream* stream) {
-  int32 d[16]{}, n=0;
-  if (!stream || stream->read(d,sizeof d,&n)!=kResultOk)
-    return kResultFalse;
-  const bool v2 = (n == int32(sizeof d) && d[0] == 0x32564242 && unsigned(d[15]) <= 2);
+  int32 d[18]{}, n=0;
+  // Some hosts fail a read that extends past an older, shorter chunk.
+  if (!stream || stream->read(d,4,&n)!=kResultOk || n!=4) return kResultFalse;
+  const int32 bytes=d[0]==0x33564242 ? 72 : d[0]==0x32564242 ? 64 : 60;
+  if (stream->read(d+1,bytes-4,&n)!=kResultOk || n!=bytes-4) return kResultFalse;
+  n+=4;
+  const auto pattern=bv::Pattern::unpack((std::uint64_t(unsigned(d[17]))<<32)|unsigned(d[16]));
+  const bool v3=n==int32(sizeof d) && d[0]==0x33564242 && unsigned(d[15])<=2 &&
+                unsigned(d[17])<1024 && d[2]==1 && pattern.valid();
+  const bool v2 = (n == int32(16*sizeof(int32)) && d[0] == 0x32564242 && unsigned(d[15]) <= 2);
   const bool v1 = (n == int32(15 * sizeof(int32)) && d[0] == 0x31564242);
-  if ((!v2 && !v1) ||
+  if ((!v3 && !v2 && !v1) ||
       d[1]<40 || d[1]>240 || d[2]<1 || d[2]>5 ||
       d[3]<-60 || d[3]>-6 || unsigned(d[4])>2 || d[5]<-1500 || d[5]>1500 ||
       unsigned(d[6])>1 || d[7]<-60 || d[7]>-6 || d[8]<-1500 || d[8]>1500 ||
@@ -533,7 +557,8 @@ tresult PLUGIN_API Analyzer::setState(IBStream* stream) {
   settings.setGrid(d[2]);
   settings.swingIndex=d[10];
   settings.targetMs=d[11];
-  settings.tolerance=v2 ? d[15] : 1;
+  if (v3) settings.pattern=pattern;
+  settings.tolerance=!v1 ? d[15] : 1;
   savedRhythm=bv::restoreRhythm(d[12]);
   savedLevel=settings.mode==bv::Mode::Internal ? d[13] : 0;
   savedAux=d[14];

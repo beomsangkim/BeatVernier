@@ -13,6 +13,16 @@ static bool contains(const std::string& hay, const std::string& needle) {
 int main() {
   using namespace bv;
 
+  {
+    ExportSession phrase;
+    phrase.settings.pattern={2,3,5,true};
+    phrase.misses=2; phrase.extras=1;
+    phrase.hits={{0,0,0},{2,4,.666},{3,-6,1}};
+    const auto st=computeStats(phrase);
+    CHECK(st.beatCount[0]==1 && st.beatCount[1]==1 && st.beatCount[2]==1);
+    CHECK(contains(formatCsv(phrase),"X-X") && contains(formatCsv(phrase),"extra,1"));
+    CHECK(contains(formatMarkdown(phrase),"MISS 2") && contains(formatMarkdown(phrase),"EXTRA 1"));
+  }
   // 1. Empty session safety
   {
     ExportSession empty;

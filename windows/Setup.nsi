@@ -9,15 +9,15 @@ SetCompressor /SOLID lzma
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\BeatVernier"
 !define VST "$LOCALAPPDATA\Programs\Common\VST3\BeatVernier.vst3\Contents\x86_64-win"
 Name "BeatVernier"
-Caption "BeatVernier 1.0 Setup"
-BrandingText "BeatVernier 1.0"
+Caption "BeatVernier 1.1 Setup"
+BrandingText "BeatVernier 1.1"
 Icon bunny.ico
 UninstallIcon bunny.ico
-VIProductVersion "1.0.0.0"
+VIProductVersion "1.1.0.0"
 VIAddVersionKey "ProductName" "BeatVernier"
 VIAddVersionKey "FileDescription" "BeatVernier Setup"
-VIAddVersionKey "FileVersion" "1.0"
-VIAddVersionKey "ProductVersion" "1.0"
+VIAddVersionKey "FileVersion" "1.1"
+VIAddVersionKey "ProductVersion" "1.1"
 VIAddVersionKey "LegalCopyright" "BeatVernier contributors"
 OutFile "${OUT}\BeatVernier-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\BeatVernier"
@@ -62,7 +62,7 @@ Function Setup
   SetCtlColors $1 0xf4f6f9 0x15171c
   CreateFont $2 "Segoe UI" 17 700
   SendMessage $1 ${WM_SETFONT} $2 1
-  ${NSD_CreateLabel} 67u 33u 151u 13u "VERSION 1.0    /    x64"
+  ${NSD_CreateLabel} 67u 33u 151u 13u "VERSION 1.1    /    x64"
   Pop $1
   SetCtlColors $1 0x4ad89d 0x15171c
   ${NSD_CreateButton} 199u 14u 60u 18u ""
@@ -175,7 +175,7 @@ Section
   File "${OUT}\licenses\*.txt"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "${KEY}" "DisplayName" "BeatVernier"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.0"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.1"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
 

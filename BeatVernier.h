@@ -26,6 +26,7 @@ class BeatVernier final : public iplug::Plugin
 #endif
 #endif
   bv::Input input;
+  bv::GuideVoice guide;
   bv::Settings settings; // editor thread only, retained across window closes
   bv::Transport transport;
 #if defined(CLAP_API)

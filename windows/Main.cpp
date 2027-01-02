@@ -10,7 +10,7 @@
 #include "ui/PixelView.h"
 
 namespace {
-constexpr wchar_t title[] = L"BeatVernier 1.0";
+constexpr wchar_t title[] = L"BeatVernier 1.1";
 constexpr DWORD style = WS_OVERLAPPEDWINDOW;
 enum Command { Logs=1, Mark, Refresh, Small, Large, RefreshOutput, LowLatency, Fullscreen,
                Monitor=10, Click=20, Buffer=30, Panel=40, Scan=41,
@@ -393,6 +393,9 @@ class App final : private bvui::PixelView {
   void logTakeStart() {
     log.event("practice take=%u analysis=%u auto_delay=%d pattern=%u gap=%u beats_mask=%u",
               take,settings.analysis,int(settings.autoDelay),rhythm&7,(rhythm>>3)&1,rhythm>>4);
+    if (settings.pattern.slots)
+      log.event("phrase beats=%d steps=%d mask=%08x guide=%d",settings.pattern.beats,
+                settings.pattern.slots,settings.pattern.mask,int(settings.pattern.guide));
     loggedTake=take;
     hits=scored=0;
     sum=0;
@@ -418,6 +421,8 @@ class App final : private bvui::PixelView {
     constexpr float gains[]{0.f,.04f,.10f,.20f};
     bv::Playback sound = calibrating ? bv::Playback{} :
       bv::Playback{settings.mic ? 0u : monitor,gains[clickLevel],settings.bpm,lowLatency,settings.playbackCode(),lead};
+    if (previewing) { sound={}; lead=false; countdown=0; }
+    sound.guide=playbackGuide();
     sound.rhythm=rhythm;
     if (calibrating && loopback) {
       sound={0,.12f,120};
@@ -511,6 +516,10 @@ class App final : private bvui::PixelView {
                 mix.trimmed,mix.queueSum*inMs/mix.blocks,mix.maxQueue*inMs,
                 mix.paddingSum*outMs/mix.blocks,mix.maxPadding*outMs);
     }
+    if (settings.pattern.slots && !previewing && !calibrating) {
+      const auto stats=input.patternProgress(take);
+      log.event("pattern_result take=%u miss=%u extra=%u",take,stats.miss,stats.extra);
+    }
     auto status = input.display(take);
     if (calibrating && measuringNoise) {
       if (!running && (status.state==bv::State::Measured || status.state==bv::State::Unstable)) {
@@ -542,7 +551,7 @@ class App final : private bvui::PixelView {
       if (!calibrating && capture.online.load()) {
         long long pos=capture.latestFrame.load();
         int hz=capture.format.hz;
-        if (clickLevel && capture.outputFormat.hz) {
+        if ((clickLevel || settings.pattern.guide) && capture.outputFormat.hz) {
           hz=capture.outputFormat.hz;
           if (capture.usingAsio) {
             const auto& d=capture.direct;
@@ -640,7 +649,7 @@ class App final : private bvui::PixelView {
 
   void press(int x, int y) {
     if (bpmEntry>=0) finishTempo(true);
-    if (!setupOpen && !reportOpen && !optionsOpen && !calibrating &&
+    if (!patternOpen && !setupOpen && !reportOpen && !optionsOpen && !calibrating &&
         bvui::tempo.Contains(x,y) && x>=bvui::tempo.L+bvui::stepWidth &&
         x<bvui::tempo.R-bvui::stepWidth) {
       bpmEntry=0;
@@ -648,7 +657,7 @@ class App final : private bvui::PixelView {
       tick();
       return;
     }
-    const bool inOverlay = setupOpen || optionsOpen || reportOpen;
+    const bool inOverlay = patternOpen || setupOpen || optionsOpen || reportOpen;
     const bool stopBtn = running && !demo && !inOverlay && bvui::button.Contains(x,y);
     const bool switchToDemo = running && !demo &&
       ((optionsOpen && bvui::optDemo.Contains(x,y)) ||

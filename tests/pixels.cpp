@@ -31,6 +31,33 @@ struct TestView : bvui::PixelView {
   bool onExport(bv::ExportFormat fmt) override { ++exportCalls; lastExportFmt = fmt; return exportReturn; }
   void onOpenExports() override { ++folderCalls; }
 
+  void rhythms() {
+    auto tap=[&](bvui::Box b){ click(b.MW(),b.MH(),false,false); };
+    using namespace bvui;
+    running=demo=setupOpen=reportOpen=optionsOpen=calibrating=false;
+    settings={};
+    tap(editPattern);
+    CHECK(patternOpen);
+    tap(phrases[1]);
+    tap(cellBox(1,3));
+    tap(guideBtn);
+    CHECK(draft.mask==5 && draft.guide);
+    draw();
+    tap(audition);
+    CHECK(previewing && input.preview);
+    tap(audition);
+    CHECK(!input.preview && !running);
+    tap(applyPattern);
+    CHECK(!patternOpen && settings.pattern==draft && settings.mode==bv::Mode::Internal);
+    tap(editPattern);
+    tap(phrases[3]);
+    CHECK(draft.mask==0x49);
+    tap(patternClose);
+    CHECK(settings.pattern.mask==5);
+    tap(editPattern);
+    tap(freePlay);
+    CHECK(!settings.pattern.slots && settings.division==1);
+  }
   void records() {
     settings={120,4,-36,bv::Mode::Host};
     sessionRate=8000;
@@ -341,6 +368,7 @@ int main() {
   bv::Settings config;
   TestView view(stream, config);
   view.test();
+  view.rhythms();
   view.records();
   std::puts("PASS pixels v2");
 }

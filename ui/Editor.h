@@ -10,6 +10,7 @@
 #ifdef BV_PIXEL
 #include "../Export.h"
 #include "Strings.h"
+#include "PatternBank.h"
 #endif
 
 // Both editors share all input, session and timing logic.
@@ -38,6 +39,16 @@ constexpr Box fullBtn{588, 9, 630, 33};
 constexpr Box button{12, 313, 126, 347};
 constexpr Box tempo{136, 313, 280, 347};
 constexpr Box grid{290, 313, 398, 347};
+constexpr Box editPattern{366,313,398,347};
+constexpr Box patternPanel{32,46,608,309}, patternClose{558,53,594,75};
+constexpr Box phraseLength{46,119,216,147}, phraseSteps{226,119,396,147}, allNotes{406,119,474,147}, guideBtn{484,119,594,147};
+constexpr bv::Pattern presets[]{{1,3,7},{2,3,7},{1,5,31},{4,8,0x49}};
+constexpr Box phrases[]{{46,83,176,111},{185,83,315,111},{324,83,454,111},{463,83,594,111}};
+constexpr Box bankSlot{46,223,184,250}, bankSave{193,223,284,250}, bankLoad{293,223,400,250};
+constexpr Box audition{46,262,217,296}, freePlay{227,262,397,296}, applyPattern{407,262,594,296};
+inline Box cellBox(int i,int n) {
+  return {46+i*548/n,178,46+(i+1)*548/n-2,212};
+}
 constexpr Box clickBox{408, 313, 520, 347};
 constexpr Box optionsBtn{530, 313, 628, 347};
 
@@ -148,6 +159,17 @@ protected:
   Lang lang = Lang::En;
   bool setupOpen = false, optionsOpen = false, reportOpen = false, blindMode = false;
   int setupTab = 0; // 0=Audio, 1=Sync, 2=View
+  bool patternOpen=false, previewing=false;
+  int bank=1;
+  Str patternNotice=Str::Count;
+  bv::Pattern draft{2,3,7};
+  bv::Input::Progress progress{};
+  int previewTempo() const {
+    return settings.mode==Mode::Host && display.value>=400 && display.value<=2400
+      ? (display.value+5)/10 : settings.bpm;
+  }
+  unsigned previewID=0;
+  Clock::time_point previewDeadline{};
   bool isStandalone = false;
   unsigned clickPulse=0;
   bool pluginClick=false, separateClick=false, auxReady=false;
@@ -161,7 +183,15 @@ protected:
   bool useAudioClock=false;
   unsigned audioBeat=0;
   void showPosition(long long frame,int rate,bool lead) {
-    const auto step=frame<0 ? -1 : bv::Grid(rate,settings).stepAt(frame);
+    auto clock=settings;
+    if (clock.pattern.slots) clock.setGrid(1);
+    const auto step=frame<0 ? -1 : bv::Grid(rate,clock).stepAt(frame);
+    if (settings.pattern.slots) {
+      const auto relative=frame-(lead ? bv::Grid(rate,clock).position(4) : 0);
+      const auto slot=relative<0 ? 0u : 1u+settings.pattern.index(bv::Grid(rate,settings).stepAt(relative));
+      if (slot!=progress.slot) dirty=true;
+      progress.slot=slot;
+    }
     const unsigned quarter=step<0 ? 0 : unsigned(step/settings.division);
     const unsigned count=lead && quarter<4 ? 4-quarter : 0;
     const unsigned sub=count || step<0 ? 0 : unsigned(step%settings.division);
@@ -195,6 +225,7 @@ protected:
 
   void resetSessionStats() {
 #ifdef BV_PIXEL
+    progress={};
     totalCount = totalGood = 0;
     totalSum = totalSumSq = 0;
     beatSum.fill(0);
@@ -365,6 +396,8 @@ protected:
     s.hostLabel = hostLabel;
     s.korean = (lang == Lang::Ko);
     s.settings = settings;
+    s.misses=progress.miss;
+    s.extras=progress.extra;
     s.rhythm = rhythm;
     s.clickLevel = clickLevel;
     s.effectiveOffsetTenths = settings.mode==Mode::First ? 0 : effectiveDelay();
@@ -382,6 +415,7 @@ protected:
   }
 
   bool closeOverlays() {
+    if (patternOpen) { endPreview(); patternOpen=false; dirty=true; return true; }
     if (optionsOpen) { optionsOpen = false; dirty = true; return true; }
     if (setupOpen) { setupOpen = false; dirty = true; return true; }
     if (reportOpen) { reportOpen = false; dirty = true; return true; }
@@ -390,6 +424,14 @@ protected:
 #endif
 
   void collect() {
+#ifdef BV_PIXEL
+    if (settings.pattern.slots && !calibrating) {
+      auto now=input.patternProgress(take);
+      if (useAudioClock && settings.mode==Mode::Internal) now.slot=progress.slot;
+      if (progress!=now) dirty=true;
+      progress=now;
+    }
+#endif
     input.drain(take, [&](bv::Hit hit) {
       onHit(hit);
       if (hit.newSegment) {
@@ -412,8 +454,7 @@ protected:
         totalSum += hit.deltaMs;
         totalSumSq += hit.deltaMs * hit.deltaMs;
         if (std::abs(hit.deltaMs) <= settings.pocketMs()) ++totalGood;
-        const int div = std::max(1, settings.division);
-        const int q = bv::detail::floorMod(bv::detail::floorDiv(hit.step,div),4);
+        const int q = bv::detail::floorMod(settings.quarter(hit.step),4);
         beatSum[q] += hit.deltaMs;
         ++beatCount[q];
         if (exportSupported) {
@@ -447,6 +488,15 @@ protected:
 
   bool changed()
   {
+#ifdef BV_PIXEL
+    if (previewing) {
+      if (!running || !input.preview.load() || Clock::now()>=previewDeadline) {
+        if (input.preview.load()) patternNotice=Str::PreviewFail;
+        endPreview();
+      }
+      return dirty;
+    }
+#endif
     if (running && !demo) {
       collect();
       updateStatus();
@@ -485,9 +535,11 @@ protected:
   }
 
   void applyLiveSetting(const bv::Settings& before) {
+    if (settings.mode==Mode::First) settings.pattern.guide=false;
     const bool bpmChanged = before.bpm != settings.bpm;
     const bool modeChanged = before.mode != settings.mode;
-    const bool gridChanged = before.gridCode() != settings.gridCode();
+    const bool patternChanged=before.pattern!=settings.pattern;
+    const bool gridChanged = patternChanged || before.gridCode() != settings.gridCode();
     const bool killMonitor = !before.mic && settings.mic && monitorMask != 0;
     if (settings.mic) monitorMask = 0;
     if (settings.mode != Mode::Internal) clickLevel = 0;
@@ -496,7 +548,7 @@ protected:
         before.targetMs!=settings.targetMs || before.swingIndex!=settings.swingIndex) resetResults();
     else dirty = true;
     if (running && !demo && !calibrating) {
-      const bool restartAudio = isStandalone && (killMonitor || bpmChanged || modeChanged);
+      const bool restartAudio = isStandalone && (killMonitor || bpmChanged || modeChanged || (patternChanged && (before.pattern.guide || settings.pattern.guide)));
       if (restartAudio) {
         onLiveChange(true);
       } else {
@@ -505,6 +557,69 @@ protected:
         started = Clock::now();
         onLiveChange(false);
       }
+    }
+  }
+
+  bv::GuideBlock playbackGuide() {
+    if (previewing) return bv::GuideBlock::audition(input.preview);
+    if (calibrating || settings.mode!=Mode::Internal) return {};
+    return {settings.pattern,{0,double(settings.bpm),0,true},nullptr,0,bool(rhythm&8)};
+  }
+  void endPreview() {
+    if (previewing) {
+      input.preview=0;
+      running=previewing=false;
+      dirty=true;
+    }
+  }
+  void editRhythm(float x,float y) {
+    dirty=true;
+    if (patternClose.Contains(x,y) || !patternPanel.Contains(x,y)) {
+      endPreview();
+      patternOpen=false;
+      return;
+    }
+    if (previewing) {
+      if (audition.Contains(x,y)) endPreview();
+      return;
+    }
+    patternNotice=Str::Count;
+    for (int i=0;i<4;++i) if (phrases[i].Contains(x,y)) {
+      draft=presets[i];
+      return;
+    }
+    if (phraseLength.Contains(x,y)) adjust(phraseLength,x,draft.beats,1,1,4);
+    if (phraseSteps.Contains(x,y)) {
+      const auto old=draft.slots;
+      adjust(phraseSteps,x,draft.slots,1,1,32);
+      if (draft.slots>old) draft.mask|=1u<<old;
+      draft.mask&=bv::Pattern::all(draft.slots);
+    }
+    if (allNotes.Contains(x,y)) draft.mask=bv::Pattern::all(draft.slots);
+    if (guideBtn.Contains(x,y)) draft.guide=!draft.guide;
+    for (int i=0;i<draft.slots;++i)
+      if (cellBox(i,draft.slots).Contains(x,y)) draft.mask^=1u<<i;
+    if (bankSlot.Contains(x,y)) adjust(bankSlot,x,bank,1,1,4);
+    if (bankLoad.Contains(x,y)) patternNotice=patternSlot(bank,draft,false)?Str::LoadedSlot:Str::EmptySlot;
+    const bool clear=freePlay.Contains(x,y);
+    if (!clear && !draft.valid()) { patternNotice=Str::PickStep; return; }
+    if (bankSave.Contains(x,y)) patternNotice=patternSlot(bank,draft,true)?Str::SavedSlot:Str::ExportFail;
+    if (audition.Contains(x,y)) {
+      if (running) { patternNotice=Str::StopPreview; return; }
+      const int bpm=previewTempo();
+      input.preview=draft.pack() | (std::uint64_t(bpm)<<42) | (std::uint64_t(++previewID&16383)<<50);
+      running=previewing=true;
+      previewDeadline=Clock::now()+std::chrono::milliseconds(2500+60000*draft.beats/bpm);
+    }
+    if (clear || applyPattern.Contains(x,y)) {
+      const auto before=settings;
+      settings.setGrid(1);
+      if (!clear) {
+        settings.pattern=draft;
+        if (draft.guide && settings.mode==Mode::First) settings.mode=Mode::Internal;
+      }
+      patternOpen=false;
+      if (before!=settings) applyLiveSetting(before);
     }
   }
 
@@ -657,6 +772,7 @@ protected:
   void click(float x, float y, bool shift, bool ctrl)
   {
     if (calibrating && !running) calibrating=loopback=false;
+    if (patternOpen) { editRhythm(x,y); return; }
     // 1. Report overlay intercepts clicks when open
     if (reportOpen) {
       if (reportClose.Contains(x, y) || !reportBox.Contains(x, y)) {
@@ -723,7 +839,7 @@ protected:
         if (optReport.Contains(x, y)) {
           optionsOpen = false;
           if (demo) smooth = !smooth;
-          else if (totalCount > 0) { exportNotice = 0; reportOpen = true; }
+          else if (totalCount > 0 || progress.miss || progress.extra) { exportNotice = 0; reportOpen = true; }
           dirty = true;
           return;
         }
@@ -759,6 +875,13 @@ protected:
       const auto before = settings;
       if (settings.mode != Mode::Host && tempo.Contains(x, y))
         adjust(tempo, x, settings.bpm, shift ? 10 : 1, 40, 240);
+      if (editPattern.Contains(x,y) && !demo) {
+        patternOpen=true;
+        patternNotice=Str::Count;
+        if (settings.pattern.slots) draft=settings.pattern;
+        dirty=true;
+        return;
+      }
       if (grid.Contains(x,y)) {
         constexpr int next[]{1,2,4,bv::Settings::swingCode,3,1};
         settings.setGrid(next[settings.gridCode()]);
@@ -780,7 +903,7 @@ protected:
         collect();
         meter = 0;
         running = calibrating = false;
-        if (showReport && totalCount >= 2) { exportNotice = 0; reportOpen = true; }
+        if (showReport && (totalCount >= 2 || progress.miss || progress.extra)) { exportNotice = 0; reportOpen = true; }
       } else {
         begin(false);
       }

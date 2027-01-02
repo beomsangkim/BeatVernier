@@ -35,17 +35,19 @@ struct HostEdits final : IComponentHandler, IComponentHandler2 {
 };
 
 struct MemoryStream final : IBStream {
-  int32 data[16]{};
+  int32 data[18]{};
+  int32 pos=0;
   int32 bytes=sizeof data;
   tresult PLUGIN_API queryInterface(const TUID,void**) override { return kNoInterface; }
   uint32 PLUGIN_API addRef() override { return 1; }
   uint32 PLUGIN_API release() override { return 1; }
   tresult PLUGIN_API read(void* p,int32 n,int32* done) override {
-    const int32 count=std::min(n,bytes);
-    std::memcpy(p,data,count); *done=count; return kResultOk;
+    if (pos+n>bytes) return kResultFalse;
+    std::memcpy(p,reinterpret_cast<char*>(data)+pos,n);
+    pos+=n; *done=n; return kResultOk;
   }
   tresult PLUGIN_API write(void* p,int32 n,int32* done) override {
-    CHECK(n==sizeof data); std::memcpy(data,p,n); bytes=n; *done=n; return kResultOk;
+    CHECK(n==64 || n==72); std::memcpy(data,p,n); bytes=n; *done=n; return kResultOk;
   }
   tresult PLUGIN_API seek(int64,int32,int64*) override { return kNotImplemented; }
   tresult PLUGIN_API tell(int64*) override { return kNotImplemented; }
@@ -172,6 +174,24 @@ void practice(IComponent* c,IAudioProcessor* p,HWND window) {
   press(460,330);
   process();
   CHECK(main[0][1]>.125);
+  press(60,330); // stopped preview must not start scoring or leak offline
+  press(380,330); press(220,91); press(110,280);
+  process(true);
+  CHECK(main[0][1]>0 && !aux[0][1]);
+  d.processMode=kOffline;
+  process(true);
+  CHECK(!main[0][1] && !aux[0][1]);
+  d.processMode=kRealtime;
+  press(110,280); press(520,130); press(480,280);
+  MemoryStream pattern, restored;
+  CHECK(c->getState(&pattern)==kResultOk && pattern.bytes==72 && pattern.data[16]==7);
+  CHECK(c->setState(&pattern)==kResultOk);
+  CHECK(c->getState(&restored)==kResultOk && !std::memcmp(pattern.data,restored.data,72));
+  restored.data[16]=0;
+  CHECK(c->setState(&restored)==kResultFalse);
+  for (int b=0;b<=466;++b) process(true);
+  CHECK(main[0][161]>0); // first off-beat tap at 96000 + 16000
+  press(380,330); press(280,280); // back to free practice
   CHECK(p->setProcessing(false)==kResultOk && c->setActive(false)==kResultOk);
   std::puts("PASS internal click, count-in, 2+4, gap, dry main, aux unavailable, offline mute");
 }
@@ -191,7 +211,7 @@ int main(int argc,char** argv) {
   CHECK(f->queryInterface(IPluginFactory2_iid,(void**)&extended)==kResultOk);
   PClassInfo2 details{};
   CHECK(extended->getClassInfo2(0,&details)==kResultOk);
-  CHECK(!std::strcmp(details.vendor,"BeatVernier") && !std::strcmp(details.version,"1.0"));
+  CHECK(!std::strcmp(details.vendor,"BeatVernier") && !std::strcmp(details.version,"1.1"));
   extended->release();
   PClassInfo info{};
   CHECK(f && f->getClassInfo(0,&info)==kResultOk && !std::strcmp(info.name,argc==3 ? argv[2] : "BeatVernier"));
@@ -268,7 +288,7 @@ int main(int argc,char** argv) {
   CHECK(component->getState(&check)==kResultOk && !std::memcmp(saved.data,check.data,sizeof saved.data));
   check.data[10]=99;
   CHECK(component->setState(&check)==kResultFalse);
-  check=saved; check.data[15]=3;
+  check=saved; check.pos=0; check.data[15]=3;
   CHECK(component->setState(&check)==kResultFalse);
   // Legacy BBV1 (15 int32) must still load and default tolerance to Normal (1).
   MemoryStream legacy;
@@ -278,7 +298,7 @@ int main(int argc,char** argv) {
   CHECK(component->setState(&legacy)==kResultOk);
   CHECK(component->getState(&check)==kResultOk && check.data[0]==0x32564242 && check.data[15]==1);
   CHECK(view->removed()==kResultOk);
-  std::puts("PASS state round trip (BBV2 + legacy BBV1)");
+  std::puts("PASS pattern preview, guide and state round trip (BBV3 + BBV2 + legacy BBV1)");
   DestroyWindow(parent);
   view->release();
   controller->release();

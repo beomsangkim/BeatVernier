@@ -1,4 +1,4 @@
-BeatVernier 1.0  |  테스트 메모
+BeatVernier 1.1  |  테스트 메모
 
 ANALYSIS 채널, 그리드, RHYTHM 패턴, GAP, AUTO 보정 여부와 표시된 ms
 사용 장치(없음 / 내장 마이크 / 오인페 제품명 및 입력 채널)

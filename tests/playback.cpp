@@ -79,7 +79,54 @@ void checkSubdivisions() {
   }
 }
 
+static void patternAudio() {
+  using namespace bv;
+  Pattern p{2,3,7,true};
+  Playback o{0,0,120,true,1,true};
+  o.guide={p,{0,120,0,true},nullptr,0,true};
+  CHECK(o.enabled());
+  Mixer mix;
+  mix.prepare(o,48000,48000);
+  for (int i=0;i<96000+24*16000;++i) {
+    const auto y=mix.sample();
+    if (i<96000 || i>=96000+18*16000) CHECK(y==0);
+    else if ((i-96000)%16000==1) CHECK(y>0);
+    else if ((i-96000)%16000>768) CHECK(y==0);
+  }
+  // A buffer that straddles the end of the count-in must keep the first tap.
+  Input in;
+  Settings s{120,1,-36,Mode::Internal};
+  s.pattern=p;
+  in.start(s);
+  GuideVoice voice;
+  Input::PracticeBlock clock;
+  float x[127]{};
+  float* ptr[]{x};
+  for (int i=0;i<145000;i+=127) {
+    GuideBlock b;
+    in.process(48000,ptr,1,127,{},&clock,&b);
+    voice.begin(b,48000);
+    for (int j=0;j<127;++j) {
+      float y=voice.sample();
+      if (i+j<96000) CHECK(y==0);
+      if ((i+j-96000)%16000==1 && i+j>96000) CHECK(y>0);
+    }
+  }
+  CHECK(in.patternProgress(1).miss==3);
+  p.mask=5;
+  std::atomic<std::uint64_t> preview{p.pack()|(120ull<<42)};
+  voice.begin(GuideBlock::audition(preview),48000);
+  for (int i=0;i<49000;++i) {
+    const float y=voice.sample();
+    if (i==1 || i==24001 || i==32001) CHECK(y>0);
+    if ((i>=16000 && i<24000) || i>=48000) CHECK(y==0);
+  }
+  CHECK(!preview);
+  std::puts("PASS guide, count-in, GAP and one-cycle preview");
+}
+
 int main() {
+  patternAudio();
   bv::Mixer custom;
   bv::Settings s;
   s.swing=true;

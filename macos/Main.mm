@@ -68,7 +68,7 @@ struct App : mac::PixelHost {
   void onHit(const bv::Hit& h) override {
     if (log) fprintf(log,"%.3f,%u,%lld,%lld,%.4f,%d,%d,%d,%u,%.1f,%s\n",
       [[NSDate date] timeIntervalSince1970],take,(long long)h.sample,(long long)h.step,
-      h.deltaMs,int(h.reference),settings.bpm,settings.division,settings.analysis,effectiveDelay()/10.,settings.gridName());
+      h.deltaMs,int(h.reference),settings.bpm,settings.pattern.slots?0:settings.division,settings.analysis,effectiveDelay()/10.,settings.gridName());
   }
   void onOpenLogs() override { [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:folder]]; }
   void onMark() override { if(log) { fprintf(log,"# mark %.3f\n",[[NSDate date] timeIntervalSince1970]); fflush(log); } }
@@ -109,6 +109,8 @@ struct App : mac::PixelHost {
     lead=countIn && !calibrating && settings.mode==bv::Mode::Internal;
     bv::Playback sound{settings.mic || calibrating ? 0u : monitorMask,calibrating ? 0 : gains[clickLevel],
                        settings.bpm,true,settings.playbackCode(),lead};
+    if (previewing) { sound={}; lead=false; countdown=0; }
+    sound.guide=playbackGuide();
     sound.rhythm=rhythm;
     if (calibrating && loopback) sound={0,.12f,120};
     AudioObjectPropertyAddress addr{kAudioDevicePropertyStreams,kAudioObjectPropertyScopeOutput,0};
@@ -159,7 +161,7 @@ struct App : mac::PixelHost {
   }
   bool tick() {
     if (callback && !calibrating)
-      showPosition(audio.cursor.load()-activeFrames-(clickLevel?outputDelay:0),audio.hz,lead);
+      showPosition(audio.cursor.load()-activeFrames-((clickLevel || settings.pattern.guide)?outputDelay:0),audio.hz,lead);
     bool redraw=changed();
     if (callback && !running) stop();
     if (redraw) draw();
@@ -217,7 +219,7 @@ int main() {
       styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskResizable|NSWindowStyleMaskMiniaturizable
       backing:NSBackingStoreBuffered defer:NO];
     window.releasedWhenClosed=NO;
-    window.title=@"BeatVernier 1.0";
+    window.title=@"BeatVernier 1.1";
     window.contentMinSize=NSMakeSize(640,360);
     BeatView* view=[[BeatView alloc] initWithFrame:window.contentView.bounds];
     window.contentView=view;
