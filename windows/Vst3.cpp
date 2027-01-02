@@ -91,7 +91,6 @@ class Analyzer final : public IComponent, public IAudioProcessor, public IEditCo
       if (dst[ch]!=src[ch]) std::copy_n(src[ch],data.numSamples,dst[ch]);
     if (aux) for (int ch=0;ch<2;++ch) std::fill_n(aux[ch],data.numSamples,Sample(0));
 
-
     const unsigned controls=clickControls.load(std::memory_order_acquire);
     const unsigned pattern=(controls>>2)&255;
     const bool separate=controls&1024;
@@ -183,20 +182,17 @@ public:
     if (!stream) return kInvalidArgument;
     const auto& s=settings;
     // Fixed little-endian 32-bit fields on Win64. Never persist audio or hit history.
-    int32 data[]{0x32564242, s.bpm, s.gridCode(), s.gateDb, int(s.mode), s.offset,
+    int32 data[18]{s.pattern.slots ? 0x33564242 : 0x32564242, s.bpm, s.gridCode(), s.gateDb, int(s.mode), s.offset,
       s.mic, s.otherGateDb, s.otherOffset, int(s.analysis), s.swingIndex, s.targetMs,
-      int32(savedRhythm), int32(savedLevel), savedAux, s.tolerance};
-    int32 n=0;
+      int32(savedRhythm), int32(savedLevel), savedAux, s.tolerance, 0, 0};
     if (s.pattern.slots) {
-      data[0]=0x33564242;
       const auto word=s.pattern.pack();
-      int32 extended[18]{};
-      std::copy_n(data,16,extended);
-      extended[16]=int32(word);
-      extended[17]=int32(word>>32);
-      return stream->write(extended,sizeof extended,&n)==kResultOk && n==sizeof extended ? kResultOk : kResultFalse;
+      data[16]=int32(word);
+      data[17]=int32(word>>32);
     }
-    return stream->write(data,sizeof data,&n)==kResultOk && n==sizeof data ? kResultOk : kResultFalse;
+    const int32 bytes=s.pattern.slots ? 72 : 64;
+    int32 n=0;
+    return stream->write(data,bytes,&n)==kResultOk && n==bytes ? kResultOk : kResultFalse;
   }
   tresult PLUGIN_API setBusArrangements(SpeakerArrangement* in,int32 ni,SpeakerArrangement* out,int32 no) override {
     if (ni!=1 || (no!=1 && no!=2) || !in || !out || *in!=*out ||
@@ -284,7 +280,7 @@ class View final : public IPlugView, private HostView {
   std::wstring lastExportFile;
 
   bool onExport(bv::ExportFormat fmt) override {
-    if (totalCount <= 0) return false;
+    if (!hasSessionData()) return false;
     std::string stamp, fileStamp;
     win::exportTimestamps(stamp, fileStamp);
     const std::string host =

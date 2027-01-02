@@ -88,6 +88,8 @@ public:
     detector.reset(hz, s.gateDb);
     // Keep fast sixteenths available even if the displayed grid is coarser.
     holdoff = std::min(hz * 70 / 1000, hz * 9 / s.bpm);
+    if (s.pattern.slots)
+      holdoff = std::min(holdoff, int(hz * 30.0 * s.pattern.beats / (double(s.bpm) * s.pattern.slots)));
   }
 
   std::int64_t now() const { return cursor; }
@@ -145,13 +147,11 @@ public:
       tracking = true;
       timeline.append(cursor, frames, rate, host);
       holdoff = std::min(rate * 70 / 1000, int(rate * 9 / host.bpm));
+      if (settings.pattern.slots)
+        holdoff = std::min(holdoff, int(rate * 30.0 * settings.pattern.beats / (host.bpm * settings.pattern.slots)));
     }
     const auto p=settings.pattern;
     const auto delay = std::llround((settings.targetMs*10+(settings.mode==Mode::Internal ? settings.offset : 0))*double(rate)/10000.);
-    if (p.slots) {
-      const auto bpm=synced ? host.bpm : settings.bpm;
-      holdoff=std::min(holdoff,int(rate*30.*p.beats/(bpm*p.slots)));
-    }
     float peak = 0;
     for (int i = 0; i < frames; ++i, ++cursor) {
       if (firstScoredFrame && cursor == firstScoredFrame) detector.endCountIn();

@@ -44,19 +44,61 @@ struct TestView : bvui::PixelView {
     CHECK(draft.mask==5 && draft.guide);
     draw();
     tap(audition);
-    CHECK(previewing && input.preview);
+    CHECK(previewing && input.preview && previewCell==0);
+    draw();
+    CHECK(*std::max_element(canvas.pixels.begin(), canvas.pixels.end()) < pixel::palette.size());
     tap(audition);
-    CHECK(!input.preview && !running);
+    CHECK(!input.preview && !running && previewCell==-1);
     tap(applyPattern);
     CHECK(!patternOpen && settings.pattern==draft && settings.mode==bv::Mode::Internal);
     tap(editPattern);
     tap(phrases[3]);
-    CHECK(draft.mask==0x49);
+    CHECK(draft.mask==0x49 && draft.guide);
     tap(patternClose);
     CHECK(settings.pattern.mask==5);
     tap(editPattern);
+    // Shift-clicking phraseSteps '+' jumps by 4 and turns on all newly added cells.
+    tap(phrases[0]); // 1 beat / 3 slots, mask=7
+    click(phraseSteps.R-4, phraseSteps.MH(), true, false);
+    CHECK(draft.slots==7 && draft.mask==0x7f);
+    // Smart allNotes toggle: all ON -> beat 1 only -> all ON.
+    tap(allNotes);
+    CHECK(draft.mask==1u);
+    tap(allNotes);
+    CHECK(draft.mask==0x7f);
+    // Empty mask warns only on save/preview/apply, not on editing controls, and EN text fits.
+    draft={1,1,0,false};
+    tap(phraseLength);
+    CHECK(patternNotice==Str::Count);
+    tap(guideBtn);
+    CHECK(patternNotice==Str::Count && draft.guide);
+    tap(bankSave);
+    CHECK(patternNotice==Str::PickStep);
+    patternNotice=Str::Count;
+    tap(audition);
+    CHECK(patternNotice==Str::PickStep && !previewing);
+    patternNotice=Str::Count;
+    tap(applyPattern);
+    CHECK(patternNotice==Str::PickStep && patternOpen);
+    lang=Lang::En;
+    draw();
+    // Ensure EN PickStep text stays within [bankLoad.R+4, patternPanel.R-4] (404..604).
+    const std::string pickEn = tr(Lang::En, Str::PickStep);
+    CHECK(int(pickEn.size()) * 9 <= (patternPanel.R - 6) - (bankLoad.R + 6));
     tap(freePlay);
     CHECK(!settings.pattern.slots && settings.division==1);
+    // MISS/EXTRA-only pattern session allows opening Report and exporting.
+    totalCount=0;
+    progress={0,2,0};
+    CHECK(hasSessionData());
+    exportCalls=0;
+    tap(optionsBtn);
+    tap(optReport);
+    CHECK(reportOpen);
+    tap(reportCsv);
+    CHECK(exportCalls==1 && lastExportFmt==bv::ExportFormat::Csv);
+    reportOpen=false;
+    progress={};
   }
   void records() {
     settings={120,4,-36,bv::Mode::Host};

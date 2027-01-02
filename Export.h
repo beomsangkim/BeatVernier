@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifndef BV_VERSION
@@ -157,12 +158,17 @@ inline void computeMeanSd(double sum, double sumSq, int n, double& mean, double&
   sd = std::sqrt(std::max(0.0, sumSq / n - mean * mean));
 }
 
+inline std::pair<std::int64_t, int> barBeat(const Settings& s, std::int64_t step) {
+  const std::int64_t qIdx = s.quarter(step);
+  return {floorDiv(qIdx, 4) + 1, floorMod(qIdx, 4) + 1};
+}
+
 } // namespace detail
 
 inline const char* slotLabel(const Settings& s, std::int64_t step) {
   if (s.pattern.slots) {
-    constexpr const char* labels[]{"1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16",
-                                   "17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32"};
+    static constexpr const char* labels[]{"1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16",
+                                          "17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32"};
     return labels[s.pattern.index(step)];
   }
   static constexpr const char* qLabels[4]{"1", "2", "3", "4"};
@@ -310,7 +316,8 @@ inline ExportStats computeStats(const ExportSession& s) {
     if (ad <= st.pocketMs) ++st.beatPocket[beat];
 
     if (div > 1) {
-      if (detail::floorMod(h.step*s.settings.pattern.beats, div) == 0) {
+      const int span = s.settings.pattern.slots ? s.settings.pattern.beats : 1;
+      if (detail::floorMod(h.step * span, div) == 0) {
         ++st.onBeatCount;
         onSum += d;
         onSq += d * d;
@@ -430,9 +437,7 @@ inline std::string formatCsv(const ExportSession& s) {
   });
   for (std::size_t i = 0; i < s.hits.size(); ++i) {
     const auto& h = s.hits[i];
-    const std::int64_t qIdx = s.settings.quarter(h.step);
-    const std::int64_t bar = detail::floorDiv(qIdx, 4) + 1;
-    const int beat = detail::floorMod(qIdx, 4) + 1;
+    const auto [bar, beat] = detail::barBeat(s.settings, h.step);
     detail::appendCsvRow(out, {
       std::to_string(i + 1),
       detail::fmt("%.3f", h.timeSec),
@@ -572,9 +577,7 @@ inline std::string formatMarkdown(const ExportSession& s, bool withAiPrompt = tr
             : "## Top 5 Outliers\n\n| # | Bar.Beat(Slot) | Time | Offset | Verdict |\n|---:|---|---:|---:|---|\n";
   for (std::size_t idx : st.worstIndices) {
     const auto& h = s.hits[idx];
-    const std::int64_t qIdx = s.settings.quarter(h.step);
-    const std::int64_t bar = detail::floorDiv(qIdx, 4) + 1;
-    const int beat = detail::floorMod(qIdx, 4) + 1;
+    const auto [bar, beat] = detail::barBeat(s.settings, h.step);
     out += detail::fmt("| %zu | %lld.%d(%s) | %.2fs | %+.2f ms | %s |\n",
                        idx + 1, static_cast<long long>(bar), beat, slotLabel(s.settings, h.step),
                        h.timeSec, h.deltaMs, verdictLabel(h.deltaMs, ko, st.pocketMs, st.alertMs));
@@ -585,9 +588,7 @@ inline std::string formatMarkdown(const ExportSession& s, bool withAiPrompt = tr
   out += ko ? "## 타점 기록\n\n" : "## Hit Log\n\n";
   auto appendHitRow = [&](std::size_t i) {
     const auto& h = s.hits[i];
-    const std::int64_t qIdx = s.settings.quarter(h.step);
-    const std::int64_t bar = detail::floorDiv(qIdx, 4) + 1;
-    const int beat = detail::floorMod(qIdx, 4) + 1;
+    const auto [bar, beat] = detail::barBeat(s.settings, h.step);
     out += detail::fmt("| %zu | %.2fs | %lld.%d(%s) | %+.2f ms | %s |\n",
                        i + 1, h.timeSec, static_cast<long long>(bar), beat,
                        slotLabel(s.settings, h.step), h.deltaMs, verdictLabel(h.deltaMs, ko, st.pocketMs, st.alertMs));
@@ -727,9 +728,7 @@ inline std::string formatText(const ExportSession& s) {
   out += ko ? "[가장 크게 벗어난 타점 Top 5]\n" : "[Top 5 Outliers]\n";
   for (std::size_t idx : st.worstIndices) {
     const auto& h = s.hits[idx];
-    const std::int64_t qIdx = s.settings.quarter(h.step);
-    const std::int64_t bar = detail::floorDiv(qIdx, 4) + 1;
-    const int beat = detail::floorMod(qIdx, 4) + 1;
+    const auto [bar, beat] = detail::barBeat(s.settings, h.step);
     out += detail::fmt("  #%zu  %lld.%d(%s)  %.2fs  %+.2f ms  (%s)\n",
                        idx + 1, static_cast<long long>(bar), beat,
                        slotLabel(s.settings, h.step), h.timeSec, h.deltaMs,
@@ -740,9 +739,7 @@ inline std::string formatText(const ExportSession& s) {
   out += ko ? "[타점 목록]\n" : "[Hits]\n";
   auto appendLine = [&](std::size_t i) {
     const auto& h = s.hits[i];
-    const std::int64_t qIdx = s.settings.quarter(h.step);
-    const std::int64_t bar = detail::floorDiv(qIdx, 4) + 1;
-    const int beat = detail::floorMod(qIdx, 4) + 1;
+    const auto [bar, beat] = detail::barBeat(s.settings, h.step);
     out += detail::fmt("  #%zu\t%.2fs\t%lld.%d(%s)\t%+.2f ms\t%s\n",
                        i + 1, h.timeSec, static_cast<long long>(bar), beat,
                        slotLabel(s.settings, h.step), h.deltaMs, verdictLabel(h.deltaMs, ko, st.pocketMs, st.alertMs));

@@ -12,7 +12,7 @@ struct PixelHost : bvui::PixelView {
     [[NSFileManager defaultManager] createDirectoryAtPath:exportFolder withIntermediateDirectories:YES attributes:nil error:nil];
   }
   bool onExport(bv::ExportFormat fmt) override {
-    if (totalCount<=0) return false;
+    if (!hasSessionData()) return false;
     NSDateFormatter* df=[NSDateFormatter new];
     df.dateFormat=@"yyyy-MM-dd HH:mm:ss";
     NSDate* now=[NSDate date];

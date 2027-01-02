@@ -355,7 +355,7 @@ inline constexpr const char* kEn[static_cast<std::size_t>(Str::Count)] = {
   "SAVED",
   "LOADED",
   "EMPTY SLOT",
-  "SELECT AT LEAST ONE STEP",
+  "SELECT 1+ STEPS",
   "STOP TO PREVIEW",
   "2 BEATS / 3",
   "1 BEAT / 3",

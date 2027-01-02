@@ -159,8 +159,18 @@ struct App : mac::PixelHost {
     if (callback && (!running || demo)) stop();
     if (running && !demo && !callback) start(true);
   }
+  void spaceKey() {
+    if (patternOpen) press(bvui::audition.MW(),bvui::audition.MH());
+    else { setupOpen=optionsOpen=reportOpen=false; press(bvui::button.MW(),bvui::button.MH()); }
+  }
+  bool escapeKey() { return closeOverlays(); }
+  bool enterKey() {
+    if (!patternOpen) return false;
+    press(bvui::applyPattern.MW(),bvui::applyPattern.MH());
+    return true;
+  }
   bool tick() {
-    if (callback && !calibrating)
+    if (callback && !calibrating && !previewing)
       showPosition(audio.cursor.load()-activeFrames-((clickLevel || settings.pattern.guide)?outputDelay:0),audio.hz,lead);
     bool redraw=changed();
     if (callback && !running) stop();
@@ -192,8 +202,14 @@ App* app;
     event.modifierFlags&NSEventModifierFlagShift,event.modifierFlags&NSEventModifierFlagControl);
 }
 - (void)keyDown:(NSEvent*)event {
-  if (event.keyCode==49) app->press(64,330);
-  else if (event.keyCode==100) app->onMark();
+  if (event.keyCode==49) {
+    app->spaceKey();
+    if (app->tick()) [self setNeedsDisplay:YES];
+  } else if (event.keyCode==53) {
+    if (app->escapeKey() && app->tick()) [self setNeedsDisplay:YES];
+  } else if (event.keyCode==36 || event.keyCode==76) {
+    if (app->enterKey() && app->tick()) [self setNeedsDisplay:YES];
+  } else if (event.keyCode==100) app->onMark();
   else if (event.keyCode==101) app->onOpenLogs();
   else [super keyDown:event];
 }

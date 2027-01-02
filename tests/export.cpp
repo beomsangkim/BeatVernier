@@ -185,6 +185,22 @@ int main() {
   auto st=computeStats(tied);
   CHECK(st.p90AbsMs==10 && st.medianMs==0 && st.worstIndices.size()==5);
   for (unsigned i=0;i<5;++i) CHECK(st.worstIndices[i]==i);
+
+  // Pattern session with zero scored hits but non-zero MISS/EXTRA must export cleanly.
+  {
+    ExportSession emptyPat;
+    emptyPat.korean = false;
+    emptyPat.settings.bpm = 120;
+    emptyPat.settings.pattern = {2, 3, 7, false};
+    emptyPat.misses = 3;
+    emptyPat.extras = 1;
+    const std::string csv = formatCsv(emptyPat);
+    const std::string md = formatMarkdown(emptyPat);
+    const std::string txt = formatText(emptyPat);
+    CHECK(contains(csv, "miss,3") && contains(csv, "extra,1") && !contains(csv, "nan"));
+    CHECK(contains(md, "MISS 3") && contains(md, "EXTRA 1") && contains(md, "No scored hits recorded.") && !contains(md, "nan"));
+    CHECK(contains(txt, "MISS 3") && contains(txt, "EXTRA 1") && contains(txt, "No scored hits recorded.") && !contains(txt, "nan"));
+  }
   std::puts("PASS export");
   return 0;
 }

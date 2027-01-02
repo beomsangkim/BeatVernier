@@ -38,7 +38,7 @@ class App final : private bvui::PixelView {
   unsigned output = OutputDefault, monitor = 0;
   unsigned selected = Default, hits = 0, scored = 0;
   double sum = 0;
-  bool startedLive = false, formatLogged = false, warned = false;
+  bool startedLive = false, startedPreview = false, formatLogged = false, warned = false;
   int maxMeter = 0, intervalPeak = 0;
   ULONGLONG nextReport = 0;
   unsigned marks = 0, loggedTake = 0;
@@ -217,7 +217,7 @@ class App final : private bvui::PixelView {
     win::saveTolerance(log.audioPath, settings.tolerance);
   }
   bool onExport(bv::ExportFormat fmt) override {
-    if (totalCount <= 0) return false;
+    if (!hasSessionData()) return false;
     std::string stamp, fileStamp;
     win::exportTimestamps(stamp, fileStamp);
     const std::string host = usingAsio
@@ -407,6 +407,25 @@ class App final : private bvui::PixelView {
   }
 
   void beginCapture(bool fresh=false) {
+    startedPreview = previewing;
+    if (startedPreview) {
+      lead = false;
+      countdown = 0;
+      audioBeat = subBeat = beat = 0;
+      useAudioClock = false;
+      rememberRoute = false;
+      startedLive = true;
+      formatLogged = false;
+      soundMenu();
+      bv::Playback sound{};
+      sound.guide = playbackGuide();
+      sound.rhythm = rhythm;
+      if (backend!=Driver) asioDelayTenths=-1;
+      capture.start(selected==Default ? L"" : endpoints[selected-Default-1].id,
+                    output==OutputDefault ? L"" : outputs[output-OutputDefault-1].id,sound,window,
+                    backend==Driver?nullptr:&asio[backend-Driver-1],samples[bufferChoice]);
+      return;
+    }
     lead=!calibrating && settings.mode==bv::Mode::Internal && (fresh || countdown>0);
     countdown=lead?4:0;
     audioBeat=subBeat=beat=0;
@@ -421,7 +440,6 @@ class App final : private bvui::PixelView {
     constexpr float gains[]{0.f,.04f,.10f,.20f};
     bv::Playback sound = calibrating ? bv::Playback{} :
       bv::Playback{settings.mic ? 0u : monitor,gains[clickLevel],settings.bpm,lowLatency,settings.playbackCode(),lead};
-    if (previewing) { sound={}; lead=false; countdown=0; }
     sound.guide=playbackGuide();
     sound.rhythm=rhythm;
     if (calibrating && loopback) {
@@ -497,6 +515,16 @@ class App final : private bvui::PixelView {
 
   void stopCapture(const char* reason) {
     if (!startedLive) return;
+    if (startedPreview) {
+      capture.stop();
+      writeFormat();
+      log.event("preview_end reason=%s stage=%s hr=0x%08lX", reason, capture.stage, DWORD(capture.result));
+      startedPreview = startedLive = useAudioClock = false;
+      syncUiState();
+      if (!fullscreen) updateTitle();
+      soundMenu();
+      return;
+    }
     capture.stop();
     writeFormat();
     input.stop();
@@ -548,7 +576,7 @@ class App final : private bvui::PixelView {
     if (startedLive) {
       capture.poll();
       writeFormat();
-      if (!calibrating && capture.online.load()) {
+      if (!calibrating && !startedPreview && capture.online.load()) {
         long long pos=capture.latestFrame.load();
         int hz=capture.format.hz;
         if ((clickLevel || settings.pattern.guide) && capture.outputFormat.hz) {
@@ -572,16 +600,24 @@ class App final : private bvui::PixelView {
       InvalidateRect(window,nullptr,FALSE);
     }
     if (startedLive) {
-      maxMeter = std::max(maxMeter,meter);
-      intervalPeak = std::max(intervalPeak,meter);
-      if (GetTickCount64()>=nextReport) {
-        log.event("status take=%u frames=%llu hits=%u peak_meter=%d/15 no_stream=%d overflow=%d",
-                  take,capture.latestFrame.load(),hits,intervalPeak,int(noStream),int(overflow));
-        nextReport = GetTickCount64()+1000;
-        intervalPeak = 0;
+      if (!startedPreview) {
+        maxMeter = std::max(maxMeter,meter);
+        intervalPeak = std::max(intervalPeak,meter);
+        if (GetTickCount64()>=nextReport) {
+          log.event("status take=%u frames=%llu hits=%u peak_meter=%d/15 no_stream=%d overflow=%d",
+                    take,capture.latestFrame.load(),hits,intervalPeak,int(noStream),int(overflow));
+          nextReport = GetTickCount64()+1000;
+          intervalPeak = 0;
+        }
       }
       if (!running) stopCapture("complete");
       else if (capture.finished.load()) {
+        if (startedPreview) {
+          stopCapture("preview_error");
+          patternNotice = bvui::Str::PreviewFail;
+          endPreview();
+          return;
+        }
         const bool soundError = !std::strncmp(capture.stage,"output_",7);
         const bool missing = !std::strcmp(capture.stage,"input_2_missing");
         const bool visual = !capture.usingAsio && !soundError && !missing && !capture.online.load() && settings.mode == bv::Mode::Internal && !calibrating;
@@ -697,7 +733,7 @@ class App final : private bvui::PixelView {
       if (reinterpret_cast<INT_PTR>(ShellExecuteW(window,L"open",log.folder.c_str(),nullptr,nullptr,SW_SHOW))<=32)
         MessageBoxW(window,log.folder.c_str(),L"Log location",MB_OK);
     } else if (cmd==ExportCsv || cmd==ExportMd || cmd==ExportTxt || cmd==ExportAi) {
-      if (totalCount <= 0) {
+      if (!hasSessionData()) {
         MessageBoxW(window, lang == bvui::Lang::Ko ? L"아직 기록된 타점이 없습니다." : L"No scored hits to export yet.",
                     title, MB_ICONINFORMATION);
         return;
@@ -839,8 +875,13 @@ class App final : private bvui::PixelView {
             if (app->closeOverlays()) app->tick();
             else if (app->fullscreen) app->toggleFullscreen();
           } else if (w==VK_SPACE) {
-            app->setupOpen = app->optionsOpen = app->reportOpen = false;
-            app->press(bvui::button.MW(),bvui::button.MH());
+            if (app->patternOpen) app->press(bvui::audition.MW(),bvui::audition.MH());
+            else {
+              app->setupOpen = app->optionsOpen = app->reportOpen = false;
+              app->press(bvui::button.MW(),bvui::button.MH());
+            }
+          } else if (w==VK_RETURN && app->patternOpen) {
+            app->press(bvui::applyPattern.MW(),bvui::applyPattern.MH());
           }
         }
         return 0;

@@ -24,6 +24,8 @@ class GuideVoice {
   GuideBlock block;
   std::int64_t frame=0;
   int rate=0, age=-1, beatAge=-1;
+  bool active=false;
+  double prevPos=0, prevSlot=0;
   float tap(int& cursor,int frequency,float gain) {
     if (cursor<0) return 0;
     const double t=double(cursor++)/rate;
@@ -32,32 +34,43 @@ class GuideVoice {
     return float(gain*env*env*env*std::sin(2*std::numbers::pi*frequency*t));
   }
 public:
+  void reset() { *this={}; }
   void begin(GuideBlock next,int hz) {
     if (next.token!=block.token || next.pattern!=block.pattern || !next.enabled() || rate!=hz)
       age=beatAge=-1;
     if (!next.token || next.token!=block.token) frame=0;
     block=next;
     rate=hz;
+    active=rate>0 && block.enabled();
+    if (active) {
+      prevPos=block.clock.position(frame-.5,rate);
+      prevSlot=prevPos*block.pattern.slots/block.pattern.beats;
+    }
   }
 
   void setGap(bool on) { block.gap=on; }
   float sample() {
     if (block.silentFrames>0) { --block.silentFrames; return 0; }
-    if (!block.enabled()) return 0;
+    if (!active) return 0;
     const auto& p=block.pattern;
     // Evaluate cell crossings at half-sample boundaries. The host may ramp
     // tempo or seek without having to replay skipped cells.
+    const double start=prevPos;
+    const double startSlot=prevSlot;
     const double end=block.clock.position(frame+.5,rate);
-    const double start=block.clock.position(frame-.5,rate);
     ++frame;
     if (block.token && end>=p.beats) {
       auto token=block.token;
       block.preview->compare_exchange_strong(token,0);
       block={};
+      active=false;
       return 0;
     }
-    const auto step=std::int64_t(std::floor(end*p.slots/p.beats));
-    if (start*p.slots/p.beats<step && p.plays(step) &&
+    const double endSlot=end*p.slots/p.beats;
+    prevPos=end;
+    prevSlot=endSlot;
+    const auto step=std::int64_t(std::floor(endSlot));
+    if (startSlot<step && p.plays(step) &&
         !(block.gap && ((p.quarter(step)%16+16)%16)>=12)) age=0;
     // Preview includes a quiet quarter reference even for a syncopated phrase.
     if (block.token && std::floor(start)!=std::floor(end)) beatAge=0;

@@ -169,7 +169,16 @@ protected:
       ? (display.value+5)/10 : settings.bpm;
   }
   unsigned previewID=0;
-  Clock::time_point previewDeadline{};
+  Clock::time_point previewDeadline{}, previewStart{};
+  int previewCell=-1;
+  bool hasSessionData() const { return totalCount > 0 || progress.miss || progress.extra; }
+  int activePreviewCell() const {
+    if (!previewing || !draft.slots) return -1;
+    const double elapsedMs = std::chrono::duration<double, std::milli>(Clock::now() - previewStart).count();
+    const double cycleMs = 60000.0 * draft.beats / previewTempo();
+    if (elapsedMs < 0 || elapsedMs >= cycleMs) return -1;
+    return std::clamp(int(elapsedMs * draft.slots / cycleMs), 0, draft.slots - 1);
+  }
   bool isStandalone = false;
   unsigned clickPulse=0;
   bool pluginClick=false, separateClick=false, auxReady=false;
@@ -183,14 +192,14 @@ protected:
   bool useAudioClock=false;
   unsigned audioBeat=0;
   void showPosition(long long frame,int rate,bool lead) {
-    auto clock=settings;
-    if (clock.pattern.slots) clock.setGrid(1);
-    const auto step=frame<0 ? -1 : bv::Grid(rate,clock).stepAt(frame);
-    if (settings.pattern.slots) {
-      const auto relative=frame-(lead ? bv::Grid(rate,clock).position(4) : 0);
-      const auto slot=relative<0 ? 0u : 1u+settings.pattern.index(bv::Grid(rate,settings).stepAt(relative));
-      if (slot!=progress.slot) dirty=true;
-      progress.slot=slot;
+    const bool custom = settings.pattern.slots != 0;
+    const bv::Grid quarterGrid(rate, {settings.bpm, 1});
+    const auto step = frame < 0 ? -1 : (custom ? quarterGrid : bv::Grid(rate, settings)).stepAt(frame);
+    if (custom) {
+      const auto relative = frame - (lead ? quarterGrid.position(4) : 0);
+      const auto slot = relative < 0 ? 0u : 1u + settings.pattern.index(bv::Grid(rate, settings).stepAt(relative));
+      if (slot != progress.slot) dirty = true;
+      progress.slot = slot;
     }
     const unsigned quarter=step<0 ? 0 : unsigned(step/settings.division);
     const unsigned count=lead && quarter<4 ? 4-quarter : 0;
@@ -493,6 +502,12 @@ protected:
       if (!running || !input.preview.load() || Clock::now()>=previewDeadline) {
         if (input.preview.load()) patternNotice=Str::PreviewFail;
         endPreview();
+      } else {
+        const int cell = activePreviewCell();
+        if (cell != previewCell) {
+          previewCell = cell;
+          dirty = true;
+        }
       }
       return dirty;
     }
@@ -569,10 +584,11 @@ protected:
     if (previewing) {
       input.preview=0;
       running=previewing=false;
+      previewCell=-1;
       dirty=true;
     }
   }
-  void editRhythm(float x,float y) {
+  void editRhythm(float x,float y,bool shift=false) {
     dirty=true;
     if (patternClose.Contains(x,y) || !patternPanel.Contains(x,y)) {
       endPreview();
@@ -585,39 +601,61 @@ protected:
     }
     patternNotice=Str::Count;
     for (int i=0;i<4;++i) if (phrases[i].Contains(x,y)) {
+      const bool g=draft.guide;
       draft=presets[i];
+      draft.guide=g;
       return;
     }
-    if (phraseLength.Contains(x,y)) adjust(phraseLength,x,draft.beats,1,1,4);
+    if (phraseLength.Contains(x,y)) { adjust(phraseLength,x,draft.beats,1,1,4); return; }
     if (phraseSteps.Contains(x,y)) {
       const auto old=draft.slots;
-      adjust(phraseSteps,x,draft.slots,1,1,32);
-      if (draft.slots>old) draft.mask|=1u<<old;
+      adjust(phraseSteps,x,draft.slots,shift ? 4 : 1,1,32);
+      for (int i=old;i<draft.slots;++i) draft.mask|=1u<<i;
       draft.mask&=bv::Pattern::all(draft.slots);
+      return;
     }
-    if (allNotes.Contains(x,y)) draft.mask=bv::Pattern::all(draft.slots);
-    if (guideBtn.Contains(x,y)) draft.guide=!draft.guide;
+    if (allNotes.Contains(x,y)) {
+      const auto all=bv::Pattern::all(draft.slots);
+      draft.mask=(draft.mask==all && draft.slots>1) ? 1u : all;
+      return;
+    }
+    if (guideBtn.Contains(x,y)) { draft.guide=!draft.guide; return; }
     for (int i=0;i<draft.slots;++i)
-      if (cellBox(i,draft.slots).Contains(x,y)) draft.mask^=1u<<i;
-    if (bankSlot.Contains(x,y)) adjust(bankSlot,x,bank,1,1,4);
-    if (bankLoad.Contains(x,y)) patternNotice=patternSlot(bank,draft,false)?Str::LoadedSlot:Str::EmptySlot;
-    const bool clear=freePlay.Contains(x,y);
-    if (!clear && !draft.valid()) { patternNotice=Str::PickStep; return; }
-    if (bankSave.Contains(x,y)) patternNotice=patternSlot(bank,draft,true)?Str::SavedSlot:Str::ExportFail;
+      if (cellBox(i,draft.slots).Contains(x,y)) { draft.mask^=1u<<i; return; }
+    if (bankSlot.Contains(x,y)) { adjust(bankSlot,x,bank,1,1,4); return; }
+    if (bankLoad.Contains(x,y)) {
+      patternNotice=patternSlot(bank,draft,false)?Str::LoadedSlot:Str::EmptySlot;
+      return;
+    }
+    if (freePlay.Contains(x,y)) {
+      const auto before=settings;
+      settings.setGrid(1);
+      patternOpen=false;
+      if (before!=settings) applyLiveSetting(before);
+      return;
+    }
+    if (bankSave.Contains(x,y)) {
+      if (!draft.valid()) { patternNotice=Str::PickStep; return; }
+      patternNotice=patternSlot(bank,draft,true)?Str::SavedSlot:Str::ExportFail;
+      return;
+    }
     if (audition.Contains(x,y)) {
       if (running) { patternNotice=Str::StopPreview; return; }
+      if (!draft.valid()) { patternNotice=Str::PickStep; return; }
       const int bpm=previewTempo();
       input.preview=draft.pack() | (std::uint64_t(bpm)<<42) | (std::uint64_t(++previewID&16383)<<50);
       running=previewing=true;
-      previewDeadline=Clock::now()+std::chrono::milliseconds(2500+60000*draft.beats/bpm);
+      previewStart=Clock::now();
+      previewCell=0;
+      previewDeadline=previewStart+std::chrono::milliseconds(2500+60000*draft.beats/bpm);
+      return;
     }
-    if (clear || applyPattern.Contains(x,y)) {
+    if (applyPattern.Contains(x,y)) {
+      if (!draft.valid()) { patternNotice=Str::PickStep; return; }
       const auto before=settings;
       settings.setGrid(1);
-      if (!clear) {
-        settings.pattern=draft;
-        if (draft.guide && settings.mode==Mode::First) settings.mode=Mode::Internal;
-      }
+      settings.pattern=draft;
+      if (draft.guide && settings.mode==Mode::First) settings.mode=Mode::Internal;
       patternOpen=false;
       if (before!=settings) applyLiveSetting(before);
     }
@@ -772,7 +810,7 @@ protected:
   void click(float x, float y, bool shift, bool ctrl)
   {
     if (calibrating && !running) calibrating=loopback=false;
-    if (patternOpen) { editRhythm(x,y); return; }
+    if (patternOpen) { editRhythm(x,y,shift); return; }
     // 1. Report overlay intercepts clicks when open
     if (reportOpen) {
       if (reportClose.Contains(x, y) || !reportBox.Contains(x, y)) {
@@ -783,7 +821,7 @@ protected:
         begin(false);
       } else if (exportHasFolder && reportOpenDir.Contains(x, y)) {
         onOpenExports();
-      } else if (exportSupported && totalCount > 0) {
+      } else if (exportSupported && hasSessionData()) {
         if (reportCsv.Contains(x, y)) {
           exportNotice = onExport(bv::ExportFormat::Csv) ? 1 : -1;
           dirty = true;
@@ -839,7 +877,7 @@ protected:
         if (optReport.Contains(x, y)) {
           optionsOpen = false;
           if (demo) smooth = !smooth;
-          else if (totalCount > 0 || progress.miss || progress.extra) { exportNotice = 0; reportOpen = true; }
+          else if (hasSessionData()) { exportNotice = 0; reportOpen = true; }
           dirty = true;
           return;
         }

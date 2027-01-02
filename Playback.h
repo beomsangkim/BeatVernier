@@ -113,7 +113,7 @@ public:
     if (!reserve) reserve = inRate/100;
     fifo.resize(config.monitor ? inRate/16 : 0);
     guideStart=options.countIn ? Grid(outRate,{options.bpm,1}).position(4) : 0;
-    voice.begin({},outRate);
+    voice.reset();
     voice.begin(options.guide,outRate);
     if (config.click <= 0) return;
     setClickGrid(config.clickDivision(options.division));

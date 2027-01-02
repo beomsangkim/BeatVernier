@@ -55,7 +55,7 @@ class PixelView : public Editor {
       "1", "E", "&", "A", "2", "E", "&", "A", "3", "E", "&", "A", "4", "E", "&", "A"
     };
     if (settings.division==3) {
-      constexpr const char* tLabels[]{"1","TRI","LET","2","TRI","LET","3","TRI","LET","4","TRI","LET"};
+      static constexpr const char* tLabels[]{"1","TRI","LET","2","TRI","LET","3","TRI","LET","4","TRI","LET"};
       return tLabels[(step%12+12)%12];
     }
     if (settings.division == 1) return qLabels[((step % 4) + 4) % 4];
@@ -446,7 +446,7 @@ class PixelView : public Editor {
     drawStepper(phraseLength,buf,true,false);
     std::snprintf(buf,sizeof buf,"%d %s",draft.slots,s(Str::Slices));
     drawStepper(phraseSteps,buf,true,false);
-    pillOption(allNotes,s(Str::RestoreAll),false);
+    pillOption(allNotes,s(Str::RestoreAll),draft.mask==bv::Pattern::all(draft.slots));
     std::snprintf(buf,sizeof buf,"%s %s",s(Str::GuideTone),s(draft.guide?Str::On:Str::Off));
     pillOption(guideBtn,buf,draft.guide);
     c.text(46,154,s(Str::PatternTip),Muted,1);
@@ -456,8 +456,12 @@ class PixelView : public Editor {
     for (int i=0;i<draft.slots;++i) {
       const auto r=cellBox(i,draft.slots);
       const bool on=draft.plays(i);
-      c.box(r.L,r.T,r.W(),r.H(),on?PocketLine:Line,on?PocketBg:Surface);
-      c.fill(r.MW()-(on?4:2),r.MH()-(on?4:1),on?8:4,on?8:2,on?Pocket:Muted);
+      const bool now=previewing && previewCell==i;
+      c.box(r.L,r.T,r.W(),r.H(),
+            now ? (on ? Bright : Drag) : (on ? PocketLine : Line),
+            now ? (on ? PocketBg : Elevated) : (on ? PocketBg : Surface));
+      c.fill(r.MW()-(on?4:2),r.MH()-(on?4:1),on?8:4,on?8:2,
+             now ? (on ? Bright : Drag) : (on ? Pocket : Muted));
     }
     std::snprintf(buf,sizeof buf,"%s %d",s(Str::StepSlot),bank);
     drawStepper(bankSlot,buf,true,false);
@@ -481,7 +485,7 @@ class PixelView : public Editor {
     if (demo)
       pillOption(optReport, smooth ? s(Str::SmoothOpt) : s(Str::EcoOpt), smooth, true, Pocket);
     else
-      pillOption(optReport, s(Str::ReportOpt), false, totalCount > 0 || progress.miss || progress.extra, Pocket);
+      pillOption(optReport, s(Str::ReportOpt), false, hasSessionData(), Pocket);
     pillOption(optDemo, demo ? s(Str::LiveOpt) : s(Str::DemoOpt), demo, true, Drag);
   }
 
@@ -711,7 +715,7 @@ class PixelView : public Editor {
       }
     }
 
-    const bool canExp = exportSupported && totalCount > 0;
+    const bool canExp = exportSupported && hasSessionData();
     pillOption(reportCsv, "CSV", exportNotice == 1, canExp, Pocket);
     pillOption(reportMd, "MD", exportNotice == 2, canExp, Pocket);
     pillOption(reportTxt, "TXT", exportNotice == 3, canExp, Pocket);
