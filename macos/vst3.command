@@ -30,4 +30,14 @@ ditto "$out/BeatVernier.vst3" "$stage/BeatVernier.vst3"
 ln -sfn /Applications "$stage/Applications"
 cp macos/Install.txt tools/trends.html "$stage/"
 hdiutil create -ov -format UDZO -volname BeatVernier -srcfolder "$stage" "$out/BeatVernier.dmg"
+# The new image can still be busy immediately after creation on macOS runners.
+for delay in 1 2 4; do
+  if result=$(LC_ALL=C hdiutil verify "$out/BeatVernier.dmg" 2>&1); then
+    printf '%s\n' "$result"
+    exit 0
+  fi
+  printf '%s\n' "$result" >&2
+  [[ "$result" == *"Resource temporarily unavailable"* ]] || exit 1
+  sleep "$delay"
+done
 hdiutil verify "$out/BeatVernier.dmg"
