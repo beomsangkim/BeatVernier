@@ -2,19 +2,21 @@
 
 [한국어](README.md) · **English** · **1.1** · [Use and redistribution](#license)
 
-BeatVernier is a practice tool for bass players. Play a note and it shows how early or late you were. There is a standalone app and a VST3 plug-in for Windows and macOS, plus Linux builds.
+BeatVernier shows how early or late each bass note lands in milliseconds. Use **free practice** to check the notes you play, or **build your own rhythm** to track missed and extra notes as well.
 
-![BeatVernier demo view with the last eight notes plotted around the 0 ms line](docs/demo-en.png)
+[Install](#install) · [First session](#your-first-practice-session) · [Build your own rhythm](#build-your-own-rhythm) · [DAW setup](#use-it-in-your-daw) · [Save sessions](#save-your-sessions)
 
-*The demo view built into the app. The bottom row is the latest note.*
+![Four beats split into eight steps with notes on 1, 4, 5 and 8. One missed note, one extra note and a final note 4 ms late.](docs/practice-en.png)
 
-- The center line is the exact beat. Notes to the left were early (RUSH), notes to the right were late (DRAG).
-- **+4.0 MS** means 4 thousandths of a second late. The green band defaults to **±15 ms (Normal)** and can be switched between **Easy ±20 / Normal ±15 / Tight ±10 ms** in **SETUP → VIEW**.
-- **AVG POS** tells you whether you lean early or late overall. **STEADY** shows how much your notes scatter, so lower is better. An average near zero can still hide uneven timing. Free practice ignores rests.
+*Example using test signals. The bottom row is the latest note.*
+
+- The **center line** is the target. Left means early (RUSH) and right means late (DRAG). **+4.0 MS** means the last note landed four milliseconds late.
+- **POCKET 10/11** means ten of the eleven scored notes fell inside the green band. **MISS 1** and **EXTRA 1** are counted separately.
+- **AVG POS** shows whether you tend to play early or late. **STEADY** measures how much your timing varies. Lower means more consistent.
 
 ## Install
 
-Download a published build from [GitHub Releases](https://github.com/DeanBSKim/BeatVernier/releases). Pattern practice requires **1.1 or later**. GitHub’s **Code → Download ZIP** contains [source code](docs/build.md).
+Windows and macOS builds include a standalone app and a VST3 effect. Linux builds are also available. Download a published build from [GitHub Releases](https://github.com/DeanBSKim/BeatVernier/releases). Pattern practice requires **1.1 or later**. GitHub’s **Code → Download ZIP** contains [source code](docs/build.md).
 
 | System | How |
 |---|---|
@@ -28,11 +30,13 @@ Windows code signing and Apple notarization are pending, so your OS may block th
 
 ## Your first practice session
 
-These steps are for the Windows standalone app. No bass at hand? Look around with **OPT → DEMO** first.
+These steps are for the Windows standalone app. No bass at hand? Choose **OPT → DEMO** for a [sample session](docs/demo-en.png). Choose **OPT → LIVE** to edit a pattern.
 
 1. **Connect your bass.** In the menu at the top of the window, choose your audio interface under **Input** and the device your headphones are plugged into under **Output**. Then open **SETUP → AUDIO** and choose **DI**. If you are using a laptop microphone, choose **MIC**.
 2. **Turn on the click.** Use wired headphones and turn the volume down, then press **CLK OFF** once so it reads **CLK LOW**. Around 80 BPM is a good start.
 3. **Press START and play.** After the four-beat count-in, play one note per beat on a single pitch. Each note appears on screen as you play it.
+
+Adjust the green band under **SETUP → VIEW**. Choose Easy (±20 ms), Normal (±15 ms, default) or Tight (±10 ms).
 
 To practice eighth notes, press **GRID 1/4** so it reads **1/8**. Each press moves through 1/4, 1/8, 1/16, 1/8T (triplets) and SWING.
 
@@ -43,29 +47,40 @@ If your interface has Direct Monitor, turn it on and leave **MONITOR** off in th
 
 </details>
 
-## Practice quarter-note triplets in 1.1
+## Build your own rhythm
 
-Play **three evenly spaced notes over two beats**. That gives you six notes per bar in 4/4. The regular **1/8T** grid gives you three notes per beat.
+Stop practice and press the **green + to the right of GRID** at the bottom. Divide **1–4 beats** into **1–32 equal steps** and choose where to play and where to rest. You can change the beat and step counts directly, even when a preset is selected.
 
-1. Stop practice and press the green **+** beside **GRID** at the bottom.
-2. Choose **2 BEATS / 3** and press **PREVIEW** to hear one cycle against the beat.
-3. Turn **GUIDE** on, press **APPLY**, then **START**. The numbers at the top show the beat. The small boxes below show where to play. Try switching the guide off once you know the rhythm.
+![The pattern editor with four beats, eight steps and notes on steps 1, 4, 5 and 8](docs/pattern-en.png)
 
-![A 3 + 3 + 2 pattern with steps 1, 4 and 7 enabled](docs/pattern-en.png)
+Try mixing notes on and between beats. Count evenly and play only the **bold** words.
 
-To make your own rhythm, divide 1–4 beats into 1–32 steps and click any step to make it a rest. For example, **3 + 3 + 2** uses steps 1, 4 and 7 of eight across four beats. **SAVE** overwrites the selected slot (1–4). **LOAD → APPLY** recalls it at your current tempo.
+> **One** and　 two **and**　 **three** and　 four **and**
 
-**MISS** counts skipped notes. **EXTRA** counts notes played on rests or more than once in a step. Neither affects average timing or steadiness. Choose **+ → FREE** to return to timing-only practice.
+1. Set **4 BEATS** and **8 STEPS**, then press **ALL**. Each beat now has two steps.
+2. Click steps **2, 3, 6 and 7** to turn them into rests (−). Play the green steps **1, 4, 5 and 8**.
+3. Press **PREVIEW** to hear one cycle. Turn **GUIDE** on and press **APPLY → START** to hear a cue for each note. Once you know the rhythm, switch off the guide and keep the reference click.
+4. **Make it your own.** Try turning step 4 off and step 3 on. Press **PREVIEW** again to hear the second note land half a beat earlier.
+
+| Goal | How |
+|---|---|
+| Follow the pattern | Numbers 1–4 at the top show the beat. The boxes underneath show the pattern. |
+| Read the results | **MISS** counts skipped notes. **EXTRA** counts notes on rests or additional notes within a step. Both are excluded from AVG POS and STEADY. |
+| Practice it again | Choose **SLOT 1–4 → SAVE** in the editor to overwrite that slot. **LOAD → APPLY** recalls the pattern at your current tempo. |
+| Start from a preset | Select **1 BEAT / 3**, **2 BEATS / 3**, **1 BEAT / 5** or **3 + 3 + 2**, then toggle any steps you like. |
+| Return to free practice | **+ → FREE** returns to the 1/4 grid and scores only the timing of the notes you play. |
+
+Applying a different pattern resets your results. [Export your session](#save-your-sessions) first if you want to keep it.
 
 ## More exercises
 
-You choose which beats you hear separately from which beats are scored. The numbers at the top set the click. **GRID** at the bottom sets the scoring.
+Use the numbers at the top to choose which beats you hear. The steps you selected in your pattern stay the same.
 
 | Exercise | Setting |
 |---|---|
 | Hear only beats 2 and 4 | Click **2**, then **4** at the top |
 | Hold a bar with only the downbeat | Shift-click **1** at the top |
-| Keep the tempo when the click drops out | **SETUP → RHYTHM → GAP**. The click rests every fourth bar. |
+| Keep the tempo when the click drops out | **SETUP → RHYTHM → GAP**. The click and guide drop out every fourth bar. |
 | Swing | Set **GRID** to **SWING** and adjust the split from 55% to 67% in **SETUP → RHYTHM**. Click the center to return to 2:1. |
 | Play slightly behind the beat | Set **SETUP → RHYTHM → TARGET** to **+10 MS**. A note 10 ms late then reads 0. |
 
